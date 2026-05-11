@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>xtab</title>
+    <script type="module" src="./main.ts"></script>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <div class="atmosphere" aria-hidden="true"></div>
+    <main class="page">
+      <button id="openManageDrawer" class="manage-fab" type="button" aria-label="管理搜索引擎和快捷方式">∞</button>
+
+      <section class="search-card">
+        <form id="searchForm" class="search-form">
+          <div class="engine-wrap">
+            <button id="engineToggle" class="engine-toggle" type="button" aria-haspopup="listbox" aria-expanded="false">
+              <span id="engineLabel">Google</span>
+              <span class="engine-caret" aria-hidden="true"></span>
+            </button>
+            <ul id="engineMenu" class="engine-menu" role="listbox" aria-label="搜索引擎列表"></ul>
+          </div>
+          <input id="queryInput" type="text" placeholder="输入并搜索" autocomplete="off" />
+          <button id="clearQueryButton" class="clear-query" type="reset" aria-label="清空搜索内容">清空</button>
+        </form>
+      </section>
+
+      <section class="shortcut-section">
+        <div id="shortcutGrid" class="shortcut-grid"></div>
+      </section>
+    </main>
+
+    <div id="manageDrawerOverlay" class="drawer-overlay" aria-hidden="true"></div>
+    <aside id="manageDrawer" class="manage-drawer" aria-hidden="true">
+      <header class="drawer-head">
+        <h2>管理中心</h2>
+        <button id="closeManageDrawer" class="drawer-close" type="button" aria-label="关闭管理侧边栏">✕</button>
+      </header>
+
+      <section class="drawer-section">
+        <h3>搜索引擎</h3>
+        <form id="engineForm" class="drawer-form">
+          <input id="engineName" placeholder="名称，如 Google" required />
+          <input id="engineUrl" placeholder="搜索 URL，包含 {query}" required />
+          <button type="submit">添加引擎</button>
+        </form>
+        <ul id="engineList" class="drawer-list"></ul>
+      </section>
+
+      <section class="drawer-section">
+        <h3>快捷方式</h3>
+        <form id="shortcutForm" class="drawer-form">
+          <input id="shortcutTitle" placeholder="标题，如 Outlook" required />
+          <input id="shortcutUrl" placeholder="https://example.com" required />
+          <button type="submit">添加快捷方式</button>
+        </form>
+        <ul id="shortcutList" class="drawer-list"></ul>
+      </section>
+    </aside>
+  </body>
+</html>
