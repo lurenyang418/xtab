@@ -76,6 +76,23 @@ export async function addSearchEngine(payload: Omit<SearchEngine, 'id' | 'order'
   });
 }
 
+export async function updateSearchEngine(payload: Pick<SearchEngine, 'id' | 'name' | 'searchUrl'>): Promise<AppData> {
+  return updateData((current) => {
+    if (!current.searchEngines.some((engine) => engine.id === payload.id)) {
+      throw new Error('搜索引擎不存在');
+    }
+
+    return {
+      ...current,
+      searchEngines: current.searchEngines.map((engine) => (
+        engine.id === payload.id
+          ? { ...engine, name: payload.name, searchUrl: payload.searchUrl }
+          : engine
+      )),
+    };
+  });
+}
+
 export async function removeSearchEngine(id: string): Promise<AppData> {
   return updateData((current) => {
     const searchEngines = current.searchEngines
@@ -115,6 +132,23 @@ export async function addShortcut(payload: Omit<Shortcut, 'id' | 'order'>): Prom
     return {
       ...current,
       shortcuts: [...current.shortcuts, item],
+    };
+  });
+}
+
+export async function updateShortcut(payload: Pick<Shortcut, 'id' | 'title' | 'url'>): Promise<AppData> {
+  return updateData((current) => {
+    if (!current.shortcuts.some((item) => item.id === payload.id)) {
+      throw new Error('快捷方式不存在');
+    }
+
+    return {
+      ...current,
+      shortcuts: current.shortcuts.map((item) => (
+        item.id === payload.id
+          ? { ...item, title: payload.title, url: payload.url }
+          : item
+      )),
     };
   });
 }

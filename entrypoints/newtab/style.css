@@ -2,8 +2,8 @@
   --bg-1: #58626f;
   --bg-2: #3b4656;
   --bg-3: #2b3440;
-  --card: rgba(245, 246, 248, 0.94);
-  --card-edge: rgba(255, 255, 255, 0.45);
+  --card: rgba(246, 248, 250, 0.88);
+  --card-edge: rgba(255, 255, 255, 0.3);
   --text: #67758a;
   --muted: #9ba5b2;
   --line: rgba(40, 52, 70, 0.12);
@@ -46,13 +46,14 @@ body {
   position: fixed;
   top: 20px;
   right: 20px;
-  width: 58px;
-  height: 58px;
-  border: 0;
-  border-radius: 50%;
-  background: rgba(34, 44, 57, 0.8);
+  height: 34px;
+  border: 1px solid rgba(235, 241, 247, 0.22);
+  border-radius: 8px;
+  padding: 0 12px;
+  background: rgba(34, 44, 57, 0.42);
   color: #f3f7fb;
-  font-size: 36px;
+  font-size: 14px;
+  font-weight: 500;
   line-height: 1;
   cursor: pointer;
   z-index: 20;
@@ -65,20 +66,20 @@ body {
 }
 
 .search-card {
-  width: min(100%, 880px);
+  width: min(100%, 820px);
   margin: 0 auto;
   background: var(--card);
   border: 1px solid var(--card-edge);
   border-radius: 6px;
   overflow: visible;
-  box-shadow: 0 16px 38px rgba(7, 18, 31, 0.32);
+  box-shadow: 0 8px 22px rgba(7, 18, 31, 0.2);
   animation: fade-up 420ms ease-out;
 }
 
 .search-form {
   display: flex;
   align-items: center;
-  min-height: 82px;
+  min-height: 70px;
 }
 
 .engine-wrap {
@@ -185,7 +186,7 @@ body {
   flex: 1;
   border: 0;
   padding: 0 24px;
-  font-size: clamp(22px, 3.2vw, 34px);
+  font-size: 28px;
   font-weight: 500;
   background: transparent;
   color: var(--text);
@@ -231,14 +232,14 @@ body {
 }
 
 .shortcut-section {
-  margin-top: 92px;
+  margin-top: 76px;
   animation: fade-up 550ms ease-out;
 }
 
 .shortcut-grid {
   display: flex;
   justify-content: center;
-  gap: 46px;
+  gap: 30px;
   flex-wrap: wrap;
 }
 
@@ -250,7 +251,7 @@ body {
   color: #edf3f9;
   transform: translateY(0);
   transition: transform 180ms ease;
-  min-width: 180px;
+  min-width: 124px;
 }
 
 .shortcut-item:hover {
@@ -258,32 +259,35 @@ body {
 }
 
 .badge {
-  width: 178px;
-  height: 178px;
+  width: 116px;
+  height: 116px;
   border-radius: 50%;
   display: grid;
   place-items: center;
-  font-size: 54px;
+  font-size: 34px;
   font-weight: 700;
-  background: linear-gradient(148deg, #ff5b48, #ff7f5a);
-  margin-bottom: 14px;
+  border: 1px solid rgba(236, 243, 249, 0.18);
+  background: rgba(238, 244, 250, 0.12);
+  margin-bottom: 10px;
   box-shadow:
-    inset 0 -10px 20px rgba(0, 0, 0, 0.16),
-    0 18px 36px rgba(0, 0, 0, 0.3);
-}
-
-.shortcut-item:nth-child(2n) .badge {
-  background: linear-gradient(150deg, #157de7, #2e95ff);
-}
-
-.shortcut-item:nth-child(3n) .badge {
-  background: linear-gradient(152deg, #159679, #27c19a);
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 8px 18px rgba(0, 0, 0, 0.18);
 }
 
 .label {
-  font-size: 22px;
+  font-size: 16px;
   line-height: 1.1;
   text-shadow: 0 2px 10px rgba(0, 0, 0, 0.24);
+}
+
+.shortcut-empty {
+  height: 38px;
+  border: 1px solid rgba(236, 243, 249, 0.26);
+  border-radius: 8px;
+  padding: 0 14px;
+  background: rgba(238, 244, 250, 0.1);
+  color: #edf3f9;
+  cursor: pointer;
 }
 
 .drawer-overlay {
@@ -385,6 +389,12 @@ body.drawer-open .manage-drawer {
   background: linear-gradient(140deg, #157de7, #2e95ff);
   color: #fff;
   cursor: pointer;
+}
+
+.drawer-form button.secondary {
+  background: #fff;
+  border-color: #d0dbe8;
+  color: #314f6c;
 }
 
 .drawer-form input:focus,

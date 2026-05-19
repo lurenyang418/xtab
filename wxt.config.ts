@@ -10,9 +10,5 @@ export default defineConfig({
 		chrome_url_overrides: {
 			newtab: 'newtab.html',
 		},
-		options_ui: {
-			page: 'options.html',
-			open_in_tab: true,
-		},
 	},
 });

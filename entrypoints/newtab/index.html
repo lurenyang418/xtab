@@ -10,7 +10,7 @@
   <body>
     <div class="atmosphere" aria-hidden="true"></div>
     <main class="page">
-      <button id="openManageDrawer" class="manage-fab" type="button" aria-label="管理搜索引擎和快捷方式">∞</button>
+      <button id="openManageDrawer" class="manage-fab" type="button">管理</button>
 
       <section class="search-card">
         <form id="searchForm" class="search-form">
@@ -44,6 +44,7 @@
           <input id="engineName" placeholder="名称，如 Google" required />
           <input id="engineUrl" placeholder="搜索 URL，包含 {query}" required />
           <button type="submit">添加引擎</button>
+          <button id="cancelEngineEdit" class="secondary" type="button" hidden>取消编辑</button>
         </form>
         <ul id="engineList" class="drawer-list"></ul>
       </section>
@@ -52,8 +53,9 @@
         <h3>快捷方式</h3>
         <form id="shortcutForm" class="drawer-form">
           <input id="shortcutTitle" placeholder="标题，如 Outlook" required />
-          <input id="shortcutUrl" placeholder="https://example.com" required />
+          <input id="shortcutUrl" placeholder="github.com" required />
           <button type="submit">添加快捷方式</button>
+          <button id="cancelShortcutEdit" class="secondary" type="button" hidden>取消编辑</button>
         </form>
         <ul id="shortcutList" class="drawer-list"></ul>
       </section>

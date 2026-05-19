@@ -6,6 +6,8 @@ import {
   removeSearchEngine,
   removeShortcut,
   setDefaultSearchEngine,
+  updateSearchEngine,
+  updateShortcut,
 } from '../lib/storage';
 import type { AppData } from '../lib/types';
 import type { RequestMessage, ResponseMessage } from '../lib/messages';
@@ -27,6 +29,9 @@ async function onMessage(request: RequestMessage): Promise<ResponseMessage> {
       case 'search:add': {
         return ok(await addSearchEngine(request.payload));
       }
+      case 'search:update': {
+        return ok(await updateSearchEngine(request.payload));
+      }
       case 'search:remove': {
         return ok(await removeSearchEngine(request.payload.id));
       }
@@ -35,6 +40,9 @@ async function onMessage(request: RequestMessage): Promise<ResponseMessage> {
       }
       case 'shortcut:add': {
         return ok(await addShortcut(request.payload));
+      }
+      case 'shortcut:update': {
+        return ok(await updateShortcut(request.payload));
       }
       case 'shortcut:remove': {
         return ok(await removeShortcut(request.payload.id));
