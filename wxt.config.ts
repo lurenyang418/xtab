@@ -5,7 +5,7 @@ export default defineConfig({
 	manifest: {
 		name: 'xtab',
 		description: 'Custom new tab with search engines and shortcuts.',
-		version: '0.1.0',
+		version: '0.2.0',
 		permissions: ['storage'],
 		chrome_url_overrides: {
 			newtab: 'newtab.html',
