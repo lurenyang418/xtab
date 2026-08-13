@@ -2,6 +2,7 @@ import type { AppData } from './types';
 
 export type RequestMessage =
   | { type: 'data:get' }
+  | { type: 'data:import'; payload: unknown }
   | { type: 'search:add'; payload: { name: string; searchUrl: string } }
   | { type: 'search:update'; payload: { id: string; name: string; searchUrl: string } }
   | { type: 'search:remove'; payload: { id: string } }

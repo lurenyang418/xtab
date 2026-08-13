@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>xtab</title>
+    <title>PinTab</title>
     <script type="module" src="./main.ts"></script>
     <link rel="stylesheet" href="./style.css" />
   </head>
@@ -15,14 +15,22 @@
       <section class="search-card">
         <form id="searchForm" class="search-form">
           <div class="engine-wrap">
-            <button id="engineToggle" class="engine-toggle" type="button" aria-haspopup="listbox" aria-expanded="false">
+            <button
+              id="engineToggle"
+              class="engine-toggle"
+              type="button"
+              aria-haspopup="listbox"
+              aria-expanded="false"
+            >
               <span id="engineLabel">Google</span>
               <span class="engine-caret" aria-hidden="true"></span>
             </button>
             <ul id="engineMenu" class="engine-menu" role="listbox" aria-label="搜索引擎列表"></ul>
           </div>
           <input id="queryInput" type="text" placeholder="输入并搜索" autocomplete="off" />
-          <button id="clearQueryButton" class="clear-query" type="reset" aria-label="清空搜索内容">清空</button>
+          <button id="clearQueryButton" class="clear-query" type="reset" aria-label="清空搜索内容">
+            清空
+          </button>
         </form>
       </section>
 
@@ -35,8 +43,25 @@
     <aside id="manageDrawer" class="manage-drawer" aria-hidden="true">
       <header class="drawer-head">
         <h2>管理中心</h2>
-        <button id="closeManageDrawer" class="drawer-close" type="button" aria-label="关闭管理侧边栏">✕</button>
+        <button
+          id="closeManageDrawer"
+          class="drawer-close"
+          type="button"
+          aria-label="关闭管理侧边栏"
+        >
+          ✕
+        </button>
       </header>
+
+      <section class="drawer-section config-section">
+        <h3>配置</h3>
+        <div class="config-actions">
+          <button id="exportConfig" type="button">导出配置</button>
+          <button id="importConfig" class="secondary" type="button">导入配置</button>
+          <input id="importConfigFile" type="file" accept="application/json,.json" hidden />
+        </div>
+        <p id="configStatus" class="config-status" role="status" aria-live="polite"></p>
+      </section>
 
       <section class="drawer-section">
         <h3>搜索引擎</h3>

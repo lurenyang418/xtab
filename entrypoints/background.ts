@@ -2,6 +2,7 @@ import {
   addSearchEngine,
   addShortcut,
   getData,
+  importData,
   moveShortcut,
   removeSearchEngine,
   removeShortcut,
@@ -25,6 +26,9 @@ async function onMessage(request: RequestMessage): Promise<ResponseMessage> {
     switch (request.type) {
       case 'data:get': {
         return ok(await getData());
+      }
+      case 'data:import': {
+        return ok(await importData(request.payload));
       }
       case 'search:add': {
         return ok(await addSearchEngine(request.payload));

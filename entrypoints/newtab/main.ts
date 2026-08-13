@@ -88,9 +88,11 @@ function setShortcutEdit(shortcut: Shortcut | null): void {
 }
 
 function getActiveEngine(data: AppData): SearchEngine | undefined {
-  return data.searchEngines.find((engine) => engine.id === selectedEngineId)
-    ?? data.searchEngines.find((engine) => engine.isDefault)
-    ?? data.searchEngines[0];
+  return (
+    data.searchEngines.find((engine) => engine.id === selectedEngineId) ??
+    data.searchEngines.find((engine) => engine.isDefault) ??
+    data.searchEngines[0]
+  );
 }
 
 function renderMainShortcuts(shortcuts: Shortcut[]): void {
@@ -143,7 +145,9 @@ function renderEngineSelect(data: AppData): void {
 
   const engines = sortEngines(data.searchEngines);
   const fallback = engines.find((engine) => engine.isDefault)?.id ?? engines[0]?.id;
-  selectedEngineId = engines.some((engine) => engine.id === selectedEngineId) ? selectedEngineId : (fallback ?? '');
+  selectedEngineId = engines.some((engine) => engine.id === selectedEngineId)
+    ? selectedEngineId
+    : (fallback ?? '');
 
   menu.innerHTML = '';
   for (const engine of engines) {
@@ -215,7 +219,10 @@ function renderEngineList(engines: SearchEngine[]): void {
       setDefault.type = 'button';
       setDefault.textContent = '设默认';
       setDefault.addEventListener('click', async () => {
-        const response = await sendMessage({ type: 'search:setDefault', payload: { id: engine.id } });
+        const response = await sendMessage({
+          type: 'search:setDefault',
+          payload: { id: engine.id },
+        });
         if (response.ok && response.data) {
           applyData(response.data);
         }
@@ -275,7 +282,10 @@ function renderShortcutList(shortcuts: Shortcut[]): void {
     up.type = 'button';
     up.textContent = '上移';
     up.addEventListener('click', async () => {
-      const response = await sendMessage({ type: 'shortcut:move', payload: { id: shortcut.id, direction: 'up' } });
+      const response = await sendMessage({
+        type: 'shortcut:move',
+        payload: { id: shortcut.id, direction: 'up' },
+      });
       if (response.ok && response.data) {
         applyData(response.data);
       }
@@ -285,7 +295,10 @@ function renderShortcutList(shortcuts: Shortcut[]): void {
     down.type = 'button';
     down.textContent = '下移';
     down.addEventListener('click', async () => {
-      const response = await sendMessage({ type: 'shortcut:move', payload: { id: shortcut.id, direction: 'down' } });
+      const response = await sendMessage({
+        type: 'shortcut:move',
+        payload: { id: shortcut.id, direction: 'down' },
+      });
       if (response.ok && response.data) {
         applyData(response.data);
       }
@@ -318,6 +331,51 @@ function applyData(data: AppData): void {
   renderShortcutList(data.shortcuts);
 }
 
+function setConfigStatus(message: string, isError = false): void {
+  const status = document.querySelector<HTMLParagraphElement>('#configStatus');
+  if (status) {
+    status.textContent = message;
+    status.classList.toggle('error', isError);
+  }
+}
+
+function exportConfig(): void {
+  if (!currentData) {
+    return;
+  }
+
+  const content = JSON.stringify(currentData, null, 2);
+  const blob = new Blob([content], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = `pintab-config-${new Date().toISOString().slice(0, 10)}.json`;
+  anchor.click();
+  URL.revokeObjectURL(url);
+  setConfigStatus('配置已导出');
+}
+
+async function importConfig(file: File): Promise<void> {
+  try {
+    const content = await file.text();
+    const imported = JSON.parse(content) as unknown;
+    const response = await sendMessage({ type: 'data:import', payload: imported });
+    if (!response.ok || !response.data) {
+      setConfigStatus(response.message ?? '导入配置失败', true);
+      return;
+    }
+
+    setEngineEdit(null);
+    setShortcutEdit(null);
+    document.querySelector<HTMLFormElement>('#engineForm')?.reset();
+    document.querySelector<HTMLFormElement>('#shortcutForm')?.reset();
+    applyData(response.data);
+    setConfigStatus('配置已导入');
+  } catch (error) {
+    setConfigStatus(error instanceof SyntaxError ? '配置文件不是有效 JSON' : '导入配置失败', true);
+  }
+}
+
 function bindInteractions(): void {
   const openDrawer = document.querySelector<HTMLButtonElement>('#openManageDrawer');
   const closeDrawer = document.querySelector<HTMLButtonElement>('#closeManageDrawer');
@@ -326,10 +384,28 @@ function bindInteractions(): void {
   closeDrawer?.addEventListener('click', () => setDrawerOpen(false));
   overlay?.addEventListener('click', () => setDrawerOpen(false));
 
+  const exportButton = document.querySelector<HTMLButtonElement>('#exportConfig');
+  const importButton = document.querySelector<HTMLButtonElement>('#importConfig');
+  const importFile = document.querySelector<HTMLInputElement>('#importConfigFile');
+  exportButton?.addEventListener('click', exportConfig);
+  importButton?.addEventListener('click', () => importFile?.click());
+  importFile?.addEventListener('change', async () => {
+    const file = importFile.files?.[0];
+    importFile.value = '';
+    if (file) {
+      if (!window.confirm('导入配置将覆盖当前的搜索引擎和快捷方式，是否继续？')) {
+        setConfigStatus('已取消导入');
+        return;
+      }
+      await importConfig(file);
+    }
+  });
+
   const engineToggle = document.querySelector<HTMLButtonElement>('#engineToggle');
   engineToggle?.addEventListener('click', (event) => {
     event.stopPropagation();
-    const open = document.querySelector<HTMLElement>('.engine-wrap')?.classList.contains('open') ?? false;
+    const open =
+      document.querySelector<HTMLElement>('.engine-wrap')?.classList.contains('open') ?? false;
     setEngineMenuOpen(!open);
   });
 
@@ -406,7 +482,10 @@ function bindInteractions(): void {
     }
 
     const response = editingEngineId
-      ? await sendMessage({ type: 'search:update', payload: { id: editingEngineId, name, searchUrl } })
+      ? await sendMessage({
+          type: 'search:update',
+          payload: { id: editingEngineId, name, searchUrl },
+        })
       : await sendMessage({ type: 'search:add', payload: { name, searchUrl } });
     if (response.ok && response.data) {
       setEngineEdit(null);
@@ -451,7 +530,10 @@ function bindInteractions(): void {
     }
 
     const response = editingShortcutId
-      ? await sendMessage({ type: 'shortcut:update', payload: { id: editingShortcutId, title, url } })
+      ? await sendMessage({
+          type: 'shortcut:update',
+          payload: { id: editingShortcutId, title, url },
+        })
       : await sendMessage({ type: 'shortcut:add', payload: { title, url } });
     if (response.ok && response.data) {
       setShortcutEdit(null);

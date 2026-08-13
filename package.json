@@ -1,8 +1,8 @@
 {
-  "name": "xtab",
+  "name": "pintab",
   "description": "Custom new tab with search engines and shortcuts.",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.1",
   "type": "module",
   "scripts": {
     "dev": "wxt",
@@ -11,11 +11,17 @@
     "build:firefox": "wxt build -b firefox",
     "zip": "wxt zip",
     "zip:firefox": "wxt zip -b firefox",
+    "lint": "oxlint entrypoints lib wxt.config.ts",
+    "lint:fix": "oxlint --fix entrypoints lib wxt.config.ts",
+    "format": "oxfmt entrypoints lib wxt.config.ts",
+    "format:check": "oxfmt --check entrypoints lib wxt.config.ts",
     "compile": "tsc --noEmit",
     "postinstall": "wxt prepare"
   },
   "devDependencies": {
-    "typescript": "^5.9.3",
-    "wxt": "^0.20.25"
+    "oxfmt": "^0.63.0",
+    "oxlint": "^1.78.0",
+    "typescript": "^7.0.2",
+    "wxt": "^0.21.4"
   }
 }

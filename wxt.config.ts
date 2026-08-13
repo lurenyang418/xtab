@@ -2,13 +2,20 @@ import { defineConfig } from 'wxt';
 
 // See https://wxt.dev/api/config.html
 export default defineConfig({
-	manifest: {
-		name: 'xtab',
-		description: 'Custom new tab with search engines and shortcuts.',
-		version: '0.2.0',
-		permissions: ['storage'],
-		chrome_url_overrides: {
-			newtab: 'newtab.html',
-		},
-	},
+  manifest: {
+    name: 'PinTab',
+    description: 'Custom new tab with search engines and shortcuts.',
+    version: '0.2.1',
+    permissions: ['storage'],
+    browser_specific_settings: {
+      gecko: {
+        data_collection_permissions: {
+          required: ['none'],
+        },
+      },
+    },
+    chrome_url_overrides: {
+      newtab: 'newtab.html',
+    },
+  },
 });

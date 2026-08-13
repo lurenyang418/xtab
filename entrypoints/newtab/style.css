@@ -139,7 +139,9 @@ body {
   opacity: 0;
   transform: translateY(-4px);
   pointer-events: none;
-  transition: opacity 120ms ease, transform 120ms ease;
+  transition:
+    opacity 120ms ease,
+    transform 120ms ease;
   z-index: 22;
 }
 
@@ -369,6 +371,38 @@ body.drawer-open .manage-drawer {
 .drawer-section h3 {
   margin: 0 0 10px;
   color: #2a3f57;
+}
+
+.config-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.config-actions button {
+  flex: 1;
+  height: 38px;
+  border-radius: 10px;
+  border: 1px solid #157de7;
+  background: linear-gradient(140deg, #157de7, #2e95ff);
+  color: #fff;
+  cursor: pointer;
+}
+
+.config-actions button.secondary {
+  border-color: #d0dbe8;
+  background: #fff;
+  color: #314f6c;
+}
+
+.config-status {
+  min-height: 1.2em;
+  margin: 8px 0 0;
+  color: #34724d;
+  font-size: 13px;
+}
+
+.config-status.error {
+  color: #b04444;
 }
 
 .drawer-form {
