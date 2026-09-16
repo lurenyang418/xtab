@@ -19,11 +19,13 @@
 ## 功能示例
 
 **搜索引擎**
+
 - Google: `https://www.google.com/search?q={query}`
 - DuckDuckGo: `https://duckduckgo.com/?q={query}`
 - Bing: `https://www.bing.com/search?q={query}`
 
 **快捷方式**
+
 - Gmail: `https://mail.google.com/`
 - Outlook: `https://outlook.live.com/`
 - GitHub: `https://github.com/`
@@ -31,13 +33,27 @@
 ## 浏览器支持
 
 - Chrome/Edge (Manifest V3)
-- Firefox (Manifest V2)
+- Firefox 142+ (Manifest V2)
+
+## Firefox 发布
+
+GitHub Actions 会在推送 `v*` 版本标签或手动触发工作流时构建并提交 Firefox 版本到 Mozilla Add-ons（AMO）。
+
+发布前需要在 GitHub 仓库的 Actions secrets 中配置：
+
+- `AMO_API_KEY` - AMO API 的 JWT issuer
+- `AMO_API_SECRET` - AMO API 的 JWT secret
+
+首次发布使用 `amo-metadata.json` 提供 AMO listing 元数据。发布版本必须同时更新 `package.json` 和 `wxt.config.ts` 中的版本号，并推送对应标签，例如 `v0.2.1`。AMO 审核仍由 Mozilla 负责，Action 只负责提交。
+
+源代码包可使用 Node.js 22、`npm ci` 和 `npm run zip:firefox` 复现 Firefox 构建。发布前请在 Firefox 中手动验证新标签页、搜索、快捷方式和配置导入导出流程。
 
 ## 隐私政策
 
-✅ PinTab 不收集任何用户数据
+✅ PinTab 不进行遥测、分析或后台数据收集
+⚠️ 你主动提交搜索时，搜索词会按当前选择的搜索引擎发送到对应网站
 ✅ 所有配置都存储在你的浏览器本地
-✅ 完全离线运行，不需要网络权限
+✅ 扩展不需要 host 权限，除搜索跳转外不主动联网
 
 ## 许可证
 

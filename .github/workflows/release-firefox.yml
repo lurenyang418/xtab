@@ -1,0 +1,152 @@
+name: Release Firefox extension
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Extension version to publish, with or without a leading v"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: firefox-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Build and submit to AMO
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Validate release version and credentials
+        id: validate
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          TAG_NAME: ${{ github.ref_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+
+          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            if [[ "$REF_NAME" != "main" ]]; then
+              echo "Manual releases must run from the main branch, received: $REF_NAME"
+              exit 1
+            fi
+            release_version="${INPUT_VERSION#v}"
+          else
+            release_version="${TAG_NAME#v}"
+          fi
+
+          if [[ ! "$release_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Release version must use semver, received: $release_version"
+            exit 1
+          fi
+
+          package_version="$(node -p "require('./package.json').version")"
+          manifest_version="$(node <<'NODE'
+          const fs = require('node:fs');
+          const source = fs.readFileSync('wxt.config.ts', 'utf8');
+          const match = source.match(/version:\s*['\"]([^'\"]+)['\"]/);
+          if (!match) process.exit(1);
+          process.stdout.write(match[1]);
+          NODE
+          )"
+
+          if [[ "$release_version" != "$package_version" || "$release_version" != "$manifest_version" ]]; then
+            echo "Version mismatch: tag/input=$release_version package.json=$package_version wxt.config.ts=$manifest_version"
+            exit 1
+          fi
+
+          echo "RELEASE_VERSION=$release_version" >> "$GITHUB_ENV"
+          echo "release_version=$release_version" >> "$GITHUB_OUTPUT"
+
+      - name: Type-check
+        run: npm run compile
+
+      - name: Build Firefox package
+        run: npm run zip:firefox
+
+      - name: Validate Firefox manifest
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const manifest = JSON.parse(fs.readFileSync('.output/firefox-mv2/manifest.json', 'utf8'));
+          const expectedDataPermissions = manifest.browser_specific_settings?.gecko?.data_collection_permissions?.required;
+          const errors = [];
+
+          if (manifest.manifest_version !== 2) errors.push('manifest_version must be 2');
+          if (manifest.browser_specific_settings?.gecko?.id !== '@pintab-lurenyang') {
+            errors.push('unexpected Firefox extension ID');
+          }
+          if (JSON.stringify(expectedDataPermissions) !== JSON.stringify(['searchTerms'])) {
+            errors.push('required data collection permission must be searchTerms');
+          }
+          if (manifest.browser_specific_settings?.gecko?.strict_min_version !== '142.0') {
+            errors.push('strict_min_version must be 142.0');
+          }
+          if (JSON.stringify(manifest.permissions) !== JSON.stringify(['storage'])) {
+            errors.push('permissions must contain storage only');
+          }
+
+          if (errors.length > 0) {
+            console.error(errors.join('\\n'));
+            process.exit(1);
+          }
+          NODE
+
+      - name: Lint Firefox package
+        run: npx web-ext lint --source-dir .output/firefox-mv2 --warnings-as-errors
+
+      - name: Submit to Mozilla Add-ons
+        env:
+          AMO_API_KEY: ${{ secrets.AMO_API_KEY }}
+          AMO_API_SECRET: ${{ secrets.AMO_API_SECRET }}
+        run: |
+          set -euo pipefail
+
+          if [[ -z "${AMO_API_KEY:-}" || -z "${AMO_API_SECRET:-}" ]]; then
+            echo 'AMO_API_KEY and AMO_API_SECRET must be configured as GitHub Actions secrets.'
+            exit 1
+          fi
+
+          npx web-ext sign \
+            --source-dir .output/firefox-mv2 \
+            --channel listed \
+            --api-key "$AMO_API_KEY" \
+            --api-secret "$AMO_API_SECRET" \
+            --amo-metadata amo-metadata.json \
+            --upload-source-code ".output/pintab-${RELEASE_VERSION}-sources.zip" \
+            --artifacts-dir web-ext-artifacts \
+            --approval-timeout 0
+
+      - name: Upload build artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pintab-firefox-${{ steps.validate.outputs.release_version }}
+          if-no-files-found: warn
+          path: |
+            .output/pintab-${{ steps.validate.outputs.release_version }}-firefox.zip
+            .output/pintab-${{ steps.validate.outputs.release_version }}-sources.zip
+            web-ext-artifacts/**

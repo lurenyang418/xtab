@@ -1,0 +1,12 @@
+{
+  "summary": {
+    "zh-CN": "简洁可定制的新标签页扩展",
+    "en-US": "A simple and customizable new tab extension"
+  },
+  "categories": [
+    "other"
+  ],
+  "version": {
+    "license": "MIT"
+  }
+}

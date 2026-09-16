@@ -234,7 +234,10 @@ function renderEngineList(engines: SearchEngine[]): void {
     remove.type = 'button';
     remove.textContent = '删除';
     remove.addEventListener('click', async () => {
-      const response = await sendMessage({ type: 'search:remove', payload: { id: engine.id } });
+      const response = await sendMessage({
+        type: 'search:remove',
+        payload: { id: engine.id },
+      });
       if (response.ok && response.data) {
         if (editingEngineId === engine.id) {
           setEngineEdit(null);
@@ -308,7 +311,10 @@ function renderShortcutList(shortcuts: Shortcut[]): void {
     remove.type = 'button';
     remove.textContent = '删除';
     remove.addEventListener('click', async () => {
-      const response = await sendMessage({ type: 'shortcut:remove', payload: { id: shortcut.id } });
+      const response = await sendMessage({
+        type: 'shortcut:remove',
+        payload: { id: shortcut.id },
+      });
       if (response.ok && response.data) {
         if (editingShortcutId === shortcut.id) {
           setShortcutEdit(null);
@@ -359,7 +365,10 @@ async function importConfig(file: File): Promise<void> {
   try {
     const content = await file.text();
     const imported = JSON.parse(content) as unknown;
-    const response = await sendMessage({ type: 'data:import', payload: imported });
+    const response = await sendMessage({
+      type: 'data:import',
+      payload: imported,
+    });
     if (!response.ok || !response.data) {
       setConfigStatus(response.message ?? '导入配置失败', true);
       return;
@@ -442,7 +451,7 @@ function bindInteractions(): void {
       return;
     }
 
-    window.location.href = active.searchUrl.replace('{query}', encodeURIComponent(keyword));
+    window.location.href = active.searchUrl.replaceAll('{query}', encodeURIComponent(keyword));
   });
 
   searchForm?.addEventListener('reset', () => {
