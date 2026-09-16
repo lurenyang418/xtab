@@ -9,6 +9,7 @@ export default defineConfig({
     permissions: ['storage'],
     browser_specific_settings: {
       gecko: {
+        id: '@pintab-lurenyang',
         data_collection_permissions: {
           required: ['none'],
         },
