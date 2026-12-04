@@ -10,7 +10,6 @@ import {
   removeShortcut,
   reorderShortcuts,
   setDefaultSearchEngine,
-  updateNote,
   updatePrompt,
   updateSearchEngine,
   updateSettings,
@@ -38,9 +37,6 @@ async function onMessage(request: RequestMessage): Promise<ResponseMessage> {
       }
       case 'settings:update': {
         return ok(await updateSettings(request.payload));
-      }
-      case 'note:update': {
-        return ok(await updateNote(request.payload.note));
       }
       case 'search:add': {
         return ok(await addSearchEngine(request.payload));

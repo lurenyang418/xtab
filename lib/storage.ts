@@ -4,6 +4,7 @@ import {
   SHORTCUT_TONE_COUNT,
   STORAGE_KEY,
   type AiApiConfig,
+  type AiMode,
   type AppData,
   type PromptTemplate,
   type SearchEngine,
@@ -32,6 +33,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function isThemeMode(value: unknown): value is ThemeMode {
   return value === 'light' || value === 'dark' || value === 'auto';
+}
+
+function isAiMode(value: unknown): value is AiMode {
+  return value === 'web' || value === 'api';
 }
 
 function isHttpUrl(value: string): boolean {
@@ -106,11 +111,15 @@ function normalizeData(input: Partial<AppData> | undefined): AppData {
     searchEngines: sortByOrder(input?.searchEngines ?? defaults.searchEngines),
     shortcuts: sortByOrder(input?.shortcuts ?? defaults.shortcuts),
     prompts: sortByOrder(input?.prompts ?? defaults.prompts),
-    note: typeof input?.note === 'string' ? input.note : defaults.note,
   };
 
   if (!merged.settings.aiWebUrl) {
     merged.settings.aiWebUrl = DEFAULT_AI_WEB_URL;
+  }
+
+  if (!isAiMode(input?.settings?.aiMode)) {
+    merged.settings.aiMode =
+      merged.settings.aiApi?.baseUrl && merged.settings.aiApi.model ? 'api' : 'web';
   }
 
   if (!merged.searchEngines.some((engine) => engine.isDefault) && merged.searchEngines.length > 0) {
@@ -132,7 +141,6 @@ function parseImportedData(input: unknown): Partial<AppData> {
   const engines = input.searchEngines;
   const shortcuts = input.shortcuts;
   const prompts = input.prompts;
-  const note = input.note;
   const settings = input.settings;
 
   if (!Array.isArray(engines) || !Array.isArray(shortcuts) || !isRecord(settings)) {
@@ -245,10 +253,6 @@ function parseImportedData(input: unknown): Partial<AppData> {
     }
   }
 
-  if (note !== undefined && typeof note !== 'string') {
-    throw new Error('配置文件中的便签内容无效');
-  }
-
   const engineIds = new Set(importedEngines.map((engine) => engine.id));
   if (engineIds.size !== importedEngines.length) {
     throw new Error('配置文件中的搜索引擎 ID 不能重复');
@@ -291,15 +295,23 @@ function parseImportedData(input: unknown): Partial<AppData> {
     aiApi = normalizeAiApi(settings.aiApi);
   }
 
+  let aiMode: AiMode = aiApi ? 'api' : 'web';
+  if (settings.aiMode !== undefined) {
+    if (!isAiMode(settings.aiMode)) {
+      throw new Error('配置文件中的 AI 模式设置无效');
+    }
+    aiMode = settings.aiMode;
+  }
+
   return {
     schemaVersion: DEFAULT_DATA.schemaVersion,
     searchEngines: importedEngines,
     shortcuts: importedShortcuts,
     ...(importedPrompts !== undefined ? { prompts: importedPrompts } : {}),
-    ...(note !== undefined ? { note } : {}),
     settings: {
       theme: settings.theme,
       openShortcutsInNewTab: settings.openShortcutsInNewTab ?? false,
+      aiMode,
       aiWebUrl,
       ...(aiApi ? { aiApi } : {}),
     },
@@ -351,6 +363,13 @@ export async function updateSettings(patch: Partial<UserSettings>): Promise<AppD
       nextSettings.openShortcutsInNewTab = Boolean(patch.openShortcutsInNewTab);
     }
 
+    if (patch.aiMode !== undefined) {
+      if (!isAiMode(patch.aiMode)) {
+        throw new Error('AI 模式设置无效');
+      }
+      nextSettings.aiMode = patch.aiMode;
+    }
+
     if (patch.aiWebUrl !== undefined) {
       const trimmed = patch.aiWebUrl.trim();
       if (!trimmed) {
@@ -377,13 +396,6 @@ export async function updateSettings(patch: Partial<UserSettings>): Promise<AppD
       settings: nextSettings,
     };
   });
-}
-
-export async function updateNote(note: string): Promise<AppData> {
-  return updateData((current) => ({
-    ...current,
-    note,
-  }));
 }
 
 export async function addSearchEngine(

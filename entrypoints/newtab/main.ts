@@ -4,6 +4,7 @@ import {
   ENGINE_PRESETS,
   ensureOriginPermission,
   parseDirectUrl,
+  splitInlineThink,
   streamQuickAnswer,
 } from '../../lib/ai';
 import { sendMessage } from '../../lib/api';
@@ -11,6 +12,7 @@ import { renderMarkdownToElement } from '../../lib/markdown';
 import {
   DEFAULT_AI_WEB_URL,
   SHORTCUT_TONE_COUNT,
+  type AiMode,
   type AppData,
   type PromptTemplate,
   type SearchEngine,
@@ -43,15 +45,14 @@ let editingEngineId = '';
 let editingShortcutId = '';
 let editingPromptId = '';
 let selectedShortcutTone: number | undefined;
+let selectedAiMode: AiMode = 'web';
 let engineFormOpen = false;
 let shortcutFormOpen = false;
 let aiConfigFormOpen = false;
 let promptFormOpen = false;
-let notePanelOpen = false;
 let contextShortcutId = '';
 let draggingShortcutId = '';
 let configStatusTimer: number | null = null;
-let noteSaveTimer: number | null = null;
 let aiAbortController: AbortController | null = null;
 let lastAiPrompt = '';
 let lastAiAnswer = '';
@@ -249,19 +250,44 @@ function renderNewTabButton(enabled: boolean): void {
   button.setAttribute('aria-label', label);
 }
 
+function isApiModeActive(data: AppData | null): boolean {
+  return (
+    data?.settings.aiMode === 'api' &&
+    Boolean(data.settings.aiApi?.baseUrl && data.settings.aiApi.model)
+  );
+}
+
 function renderAiConfigButton(): void {
   const button = document.querySelector<HTMLButtonElement>('#toggleAiConfig');
   if (!button) {
     return;
   }
-  const hasApi = Boolean(currentData?.settings.aiApi?.baseUrl && currentData.settings.aiApi.model);
-  button.classList.toggle('is-active', hasApi || aiConfigFormOpen);
+  const usingApi = isApiModeActive(currentData);
+  button.classList.toggle('is-active', usingApi || aiConfigFormOpen);
   button.setAttribute('aria-expanded', aiConfigFormOpen ? 'true' : 'false');
-  const label = hasApi
-    ? `AI 原地快答已启用（${currentData?.settings.aiApi?.model}）`
-    : '配置 AI（网页入口 / BYOK API）';
+  const label = usingApi
+    ? `当前：API 快答（${currentData?.settings.aiApi?.model}）`
+    : '当前：网页 AI（点击切换或配置）';
   button.title = label;
   button.setAttribute('aria-label', label);
+}
+
+function setSelectedAiMode(mode: AiMode): void {
+  selectedAiMode = mode;
+  const webTab = document.querySelector<HTMLButtonElement>('#aiModeWeb');
+  const apiTab = document.querySelector<HTMLButtonElement>('#aiModeApi');
+  const webFields = document.querySelector<HTMLDivElement>('#aiWebFields');
+  const apiFields = document.querySelector<HTMLDivElement>('#aiApiFields');
+
+  webTab?.setAttribute('aria-selected', mode === 'web' ? 'true' : 'false');
+  apiTab?.setAttribute('aria-selected', mode === 'api' ? 'true' : 'false');
+  if (webFields) {
+    webFields.hidden = mode !== 'web';
+  }
+  if (apiFields) {
+    apiFields.hidden = mode !== 'api';
+  }
+  renderAiPresets();
 }
 
 function nextThemeMode(current: ThemeMode): ThemeMode {
@@ -296,37 +322,6 @@ function openContextMenu(shortcut: Shortcut, x: number, y: number): void {
   const maxY = Math.max(8, window.innerHeight - rect.height - 8);
   menu.style.left = `${Math.min(x, maxX)}px`;
   menu.style.top = `${Math.min(y, maxY)}px`;
-}
-
-function setNotePanelOpen(open: boolean): void {
-  notePanelOpen = open;
-  const panel = document.querySelector<HTMLElement>('#notePanel');
-  const toggle = document.querySelector<HTMLButtonElement>('#toggleNotePanel');
-  if (panel) {
-    panel.hidden = !open;
-  }
-  toggle?.setAttribute('aria-expanded', open ? 'true' : 'false');
-  if (open) {
-    closeContextMenu();
-    setEngineMenuOpen(false);
-    document.querySelector<HTMLTextAreaElement>('#scratchpadInput')?.focus();
-  }
-}
-
-function renderNoteState(note: string, statusText?: string): void {
-  const input = document.querySelector<HTMLTextAreaElement>('#scratchpadInput');
-  const dot = document.querySelector<HTMLSpanElement>('#noteDot');
-  const meta = document.querySelector<HTMLSpanElement>('#noteMeta');
-
-  if (input && input.value !== note && document.activeElement !== input) {
-    input.value = note;
-  }
-  if (dot) {
-    dot.hidden = note.trim().length === 0;
-  }
-  if (meta) {
-    meta.textContent = statusText ?? (note.length > 0 ? `${note.length} 字` : '便签');
-  }
 }
 
 function closeAiAnswerCard(): void {
@@ -381,9 +376,6 @@ function hasOpenDrawerForm(): boolean {
 
 function setDrawerOpen(open: boolean): void {
   closeContextMenu();
-  if (open) {
-    setNotePanelOpen(false);
-  }
   document.body.classList.toggle('drawer-open', open);
   const drawer = document.querySelector<HTMLElement>('#manageDrawer');
   const overlay = document.querySelector<HTMLElement>('#manageDrawerOverlay');
@@ -671,7 +663,7 @@ function setAiConfigFormState(open: boolean): void {
     if (keyInput) {
       keyInput.value = currentData?.settings.aiApi?.apiKey ?? '';
     }
-    renderAiPresets();
+    setSelectedAiMode(currentData?.settings.aiMode === 'api' ? 'api' : 'web');
   }
   renderAiConfigButton();
 }
@@ -821,8 +813,8 @@ function updateSearchInputHints(): void {
       ? `按 Enter 使用「${aiParsed.label}」问 AI`
       : '按 Enter 直接问 AI';
   } else {
-    aiBtn.title = currentData?.settings.aiApi?.baseUrl
-      ? '原地 AI 快答 (Shift+Enter)'
+    aiBtn.title = isApiModeActive(currentData)
+      ? `原地 AI 快答 · ${currentData?.settings.aiApi?.model} (Shift+Enter)`
       : '网页 AI 提问 (Shift+Enter)';
   }
 
@@ -847,7 +839,7 @@ async function triggerAskAi(rawInput: string, forceWeb = false): Promise<void> {
 
   lastAiPrompt = parsed.prompt;
   const api = currentData.settings.aiApi;
-  if (forceWeb || !api?.baseUrl || !api.model) {
+  if (forceWeb || !isApiModeActive(currentData) || !api) {
     openWebAi(parsed.prompt);
     return;
   }
@@ -882,23 +874,92 @@ async function triggerAskAi(rawInput: string, forceWeb = false): Promise<void> {
   const controller = new AbortController();
   aiAbortController = controller;
 
+  let rawReasoning = '';
+  let rawContent = '';
+  let reasoningDetails: HTMLDetailsElement | null = null;
+  let reasoningSummary: HTMLElement | null = null;
+  let reasoningBody: HTMLDivElement | null = null;
+  let userToggledReasoning = false;
+  let autoCollapsedReasoning = false;
+
+  const contentEl = document.createElement('div');
+  contentEl.className = 'ai-answer-content';
+  bodyEl.appendChild(contentEl);
+
+  const ensureReasoningBlock = (): void => {
+    if (reasoningDetails) {
+      return;
+    }
+    reasoningDetails = document.createElement('details');
+    reasoningDetails.className = 'ai-reasoning';
+    reasoningDetails.open = true;
+
+    reasoningSummary = document.createElement('summary');
+    reasoningSummary.textContent = '思考中…';
+    reasoningSummary.addEventListener('click', () => {
+      userToggledReasoning = true;
+    });
+
+    reasoningBody = document.createElement('div');
+    reasoningBody.className = 'ai-reasoning-body';
+
+    reasoningDetails.append(reasoningSummary, reasoningBody);
+    bodyEl.prepend(reasoningDetails);
+  };
+
+  const renderStreamingState = (finished: boolean): void => {
+    const split = splitInlineThink(rawContent);
+    const combinedReasoning = [rawReasoning.trim(), split.reasoning].filter(Boolean).join('\n\n');
+    const answerText = split.answer;
+    lastAiAnswer = answerText || combinedReasoning;
+
+    if (combinedReasoning) {
+      ensureReasoningBlock();
+      if (reasoningBody) {
+        reasoningBody.textContent = combinedReasoning;
+        if (!finished && !answerText) {
+          reasoningBody.scrollTop = reasoningBody.scrollHeight;
+        }
+      }
+      if (reasoningSummary) {
+        reasoningSummary.textContent = !finished && !answerText ? '思考中…' : '思考过程';
+      }
+      if (answerText && !autoCollapsedReasoning && !userToggledReasoning && reasoningDetails) {
+        reasoningDetails.open = false;
+        autoCollapsedReasoning = true;
+      }
+    }
+
+    if (answerText) {
+      renderMarkdownToElement(contentEl, answerText);
+    }
+  };
+
   try {
     await streamQuickAnswer({
       api,
       prompt: parsed.prompt,
       signal: controller.signal,
-      onChunk: (delta) => {
+      onDelta: (delta) => {
         if (controller.signal.aborted) {
           return;
         }
-        lastAiAnswer += delta;
-        renderMarkdownToElement(bodyEl, lastAiAnswer);
+        if (delta.reasoning) {
+          rawReasoning += delta.reasoning;
+        }
+        if (delta.content) {
+          rawContent += delta.content;
+        }
+        renderStreamingState(false);
       },
     });
-    if (!lastAiAnswer && !controller.signal.aborted) {
-      const empty = document.createElement('p');
-      empty.textContent = '模型未返回内容。';
-      bodyEl.replaceChildren(empty);
+    if (!controller.signal.aborted) {
+      renderStreamingState(true);
+      if (!lastAiAnswer) {
+        const empty = document.createElement('p');
+        empty.textContent = '模型未返回内容。';
+        bodyEl.replaceChildren(empty);
+      }
     }
   } catch (error) {
     if (!controller.signal.aborted) {
@@ -1522,7 +1583,6 @@ function applyData(data: AppData): void {
   applyTheme(data.settings.theme);
   renderNewTabButton(Boolean(data.settings.openShortcutsInNewTab));
   renderAiConfigButton();
-  renderNoteState(data.note);
   renderEngineSelect(data);
   renderMainShortcuts(data.shortcuts);
   renderEngineList(data.searchEngines);
@@ -1643,58 +1703,6 @@ function bindInteractions(): void {
   closeDrawer?.addEventListener('click', () => setDrawerOpen(false));
   overlay?.addEventListener('click', () => setDrawerOpen(false));
 
-  const toggleNote = document.querySelector<HTMLButtonElement>('#toggleNotePanel');
-  const closeNote = document.querySelector<HTMLButtonElement>('#closeNotePanel');
-  const notePanel = document.querySelector<HTMLElement>('#notePanel');
-  const scratchpadInput = document.querySelector<HTMLTextAreaElement>('#scratchpadInput');
-  const copyNoteBtn = document.querySelector<HTMLButtonElement>('#copyNote');
-  const clearNoteBtn = document.querySelector<HTMLButtonElement>('#clearNote');
-
-  toggleNote?.addEventListener('click', (event) => {
-    event.stopPropagation();
-    setNotePanelOpen(!notePanelOpen);
-  });
-  closeNote?.addEventListener('click', () => setNotePanelOpen(false));
-
-  scratchpadInput?.addEventListener('input', () => {
-    const value = scratchpadInput.value;
-    renderNoteState(value, '保存中…');
-    if (noteSaveTimer !== null) {
-      window.clearTimeout(noteSaveTimer);
-    }
-    noteSaveTimer = window.setTimeout(async () => {
-      noteSaveTimer = null;
-      const response = await sendMessage({ type: 'note:update', payload: { note: value } });
-      if (response.ok && response.data) {
-        currentData = response.data;
-        if (scratchpadInput.value === value) {
-          renderNoteState(response.data.note, '已保存');
-        }
-      }
-    }, 350);
-  });
-
-  copyNoteBtn?.addEventListener('click', () => {
-    void copyTextWithFeedback(copyNoteBtn, scratchpadInput?.value ?? '');
-  });
-
-  clearNoteBtn?.addEventListener('click', async () => {
-    if (!scratchpadInput || !scratchpadInput.value) {
-      return;
-    }
-    scratchpadInput.value = '';
-    if (noteSaveTimer !== null) {
-      window.clearTimeout(noteSaveTimer);
-      noteSaveTimer = null;
-    }
-    const response = await sendMessage({ type: 'note:update', payload: { note: '' } });
-    if (response.ok && response.data) {
-      currentData = response.data;
-      renderNoteState('', '已清空');
-    }
-    scratchpadInput.focus();
-  });
-
   const themeToggle = document.querySelector<HTMLButtonElement>('#themeToggle');
   themeToggle?.addEventListener('click', async () => {
     const current = currentData?.settings.theme ?? 'auto';
@@ -1794,14 +1802,6 @@ function bindInteractions(): void {
     if (contextMenu && !contextMenu.contains(target)) {
       closeContextMenu();
     }
-    if (
-      notePanelOpen &&
-      notePanel &&
-      !notePanel.contains(target) &&
-      !toggleNote?.contains(target)
-    ) {
-      setNotePanelOpen(false);
-    }
   });
 
   window.addEventListener('resize', closeContextMenu);
@@ -1891,10 +1891,6 @@ function bindInteractions(): void {
         closeContextMenu();
         return;
       }
-      if (notePanelOpen) {
-        setNotePanelOpen(false);
-        return;
-      }
       if (hasOpenDrawerForm()) {
         closeAllDrawerForms();
         return;
@@ -1924,22 +1920,14 @@ function bindInteractions(): void {
       return;
     }
 
-    if (event.altKey && !event.ctrlKey && !event.metaKey && !isDrawerOpen()) {
-      if (event.code === 'KeyN') {
-        event.preventDefault();
-        setNotePanelOpen(!notePanelOpen);
-        return;
-      }
-
-      if (currentData) {
-        const digitMatch = /^Digit([1-9])$/.exec(event.code);
-        if (digitMatch) {
-          const index = Number(digitMatch[1]) - 1;
-          const shortcut = sortByOrder(currentData.shortcuts)[index];
-          if (shortcut) {
-            event.preventDefault();
-            openShortcutUrl(shortcut.url, event.shiftKey);
-          }
+    if (event.altKey && !event.ctrlKey && !event.metaKey && !isDrawerOpen() && currentData) {
+      const digitMatch = /^Digit([1-9])$/.exec(event.code);
+      if (digitMatch) {
+        const index = Number(digitMatch[1]) - 1;
+        const shortcut = sortByOrder(currentData.shortcuts)[index];
+        if (shortcut) {
+          event.preventDefault();
+          openShortcutUrl(shortcut.url, event.shiftKey);
         }
       }
     }
@@ -2116,7 +2104,8 @@ function bindInteractions(): void {
   const toggleAiConfig = document.querySelector<HTMLButtonElement>('#toggleAiConfig');
   const aiConfigForm = document.querySelector<HTMLFormElement>('#aiConfigForm');
   const cancelAiConfig = document.querySelector<HTMLButtonElement>('#cancelAiConfig');
-  const clearAiApi = document.querySelector<HTMLButtonElement>('#clearAiApi');
+  const aiModeWebBtn = document.querySelector<HTMLButtonElement>('#aiModeWeb');
+  const aiModeApiBtn = document.querySelector<HTMLButtonElement>('#aiModeApi');
   const aiWebUrlInput = document.querySelector<HTMLInputElement>('#aiWebUrl');
   const aiApiBaseUrlInput = document.querySelector<HTMLInputElement>('#aiApiBaseUrl');
   const aiApiModelInput = document.querySelector<HTMLInputElement>('#aiApiModel');
@@ -2126,6 +2115,12 @@ function bindInteractions(): void {
   });
   cancelAiConfig?.addEventListener('click', () => {
     setAiConfigFormState(false);
+  });
+  aiModeWebBtn?.addEventListener('click', () => {
+    setSelectedAiMode('web');
+  });
+  aiModeApiBtn?.addEventListener('click', () => {
+    setSelectedAiMode('api');
   });
 
   aiWebUrlInput?.addEventListener('input', () => {
@@ -2140,60 +2135,62 @@ function bindInteractions(): void {
     aiApiModelInput.setCustomValidity('');
   });
 
-  clearAiApi?.addEventListener('click', async () => {
-    const response = await sendMessage({
-      type: 'settings:update',
-      payload: { aiApi: undefined },
-    });
-    if (response.ok && response.data) {
-      applyData(response.data);
-      setAiConfigFormState(false);
-      setConfigStatus('已清空 API 配置，将使用网页 AI');
-    }
-  });
-
   aiConfigForm?.addEventListener('submit', async (event) => {
     event.preventDefault();
-    const rawWebUrl = (aiWebUrlInput?.value ?? '').trim();
-    const aiWebUrl = rawWebUrl ? normalizeHttpUrl(rawWebUrl) : DEFAULT_AI_WEB_URL;
-    if (!aiWebUrl || !aiWebUrl.includes('{query}')) {
-      aiWebUrlInput?.setCustomValidity('网页 AI URL 必须有效，并包含 {query} 占位符。');
-      aiWebUrlInput?.reportValidity();
+
+    if (selectedAiMode === 'web') {
+      const rawWebUrl = (aiWebUrlInput?.value ?? '').trim();
+      const aiWebUrl = rawWebUrl ? normalizeHttpUrl(rawWebUrl) : DEFAULT_AI_WEB_URL;
+      if (!aiWebUrl || !aiWebUrl.includes('{query}')) {
+        aiWebUrlInput?.setCustomValidity('网页 AI URL 必须有效，并包含 {query} 占位符。');
+        aiWebUrlInput?.reportValidity();
+        return;
+      }
+
+      const response = await sendMessage({
+        type: 'settings:update',
+        payload: { aiMode: 'web', aiWebUrl },
+      });
+      if (response.ok && response.data) {
+        applyData(response.data);
+        setAiConfigFormState(false);
+        setConfigStatus('已切换为网页 AI');
+      } else {
+        setConfigStatus(response.message ?? '保存 AI 配置失败', true);
+      }
       return;
     }
 
     const rawBaseUrl = (aiApiBaseUrlInput?.value ?? '').trim();
     const model = (aiApiModelInput?.value ?? '').trim();
     const apiKey = (document.querySelector<HTMLInputElement>('#aiApiKey')?.value ?? '').trim();
-
-    let aiApi: { baseUrl: string; apiKey: string; model: string } | undefined;
-    if (rawBaseUrl || model || apiKey) {
-      const normalizedBase = parseDirectUrl(rawBaseUrl) ?? normalizeHttpUrl(rawBaseUrl);
-      if (!normalizedBase) {
-        aiApiBaseUrlInput?.setCustomValidity('请输入有效的 API Base URL。');
-        aiApiBaseUrlInput?.reportValidity();
-        return;
-      }
-      if (!model) {
-        aiApiModelInput?.setCustomValidity('请填写模型名称。');
-        aiApiModelInput?.reportValidity();
-        return;
-      }
-      aiApi = {
-        baseUrl: normalizedBase.replace(/\/+$/, ''),
-        apiKey,
-        model,
-      };
+    const normalizedBase = parseDirectUrl(rawBaseUrl) ?? normalizeHttpUrl(rawBaseUrl);
+    if (!rawBaseUrl || !normalizedBase) {
+      aiApiBaseUrlInput?.setCustomValidity('请输入有效的 API Base URL。');
+      aiApiBaseUrlInput?.reportValidity();
+      return;
+    }
+    if (!model) {
+      aiApiModelInput?.setCustomValidity('请填写模型名称。');
+      aiApiModelInput?.reportValidity();
+      return;
     }
 
     const response = await sendMessage({
       type: 'settings:update',
-      payload: { aiWebUrl, aiApi },
+      payload: {
+        aiMode: 'api',
+        aiApi: {
+          baseUrl: normalizedBase.replace(/\/+$/, ''),
+          apiKey,
+          model,
+        },
+      },
     });
     if (response.ok && response.data) {
       applyData(response.data);
       setAiConfigFormState(false);
-      setConfigStatus(aiApi ? 'AI 快答配置已保存' : 'AI 网页配置已保存');
+      setConfigStatus(`已切换为 API 快答（${model}）`);
     } else {
       setConfigStatus(response.message ?? '保存 AI 配置失败', true);
     }

@@ -1,4 +1,5 @@
 export type ThemeMode = 'light' | 'dark' | 'auto';
+export type AiMode = 'web' | 'api';
 
 export const SHORTCUT_TONE_COUNT = 8;
 
@@ -37,6 +38,7 @@ export interface AiApiConfig {
 export interface UserSettings {
   theme: ThemeMode;
   openShortcutsInNewTab?: boolean;
+  aiMode?: AiMode;
   aiWebUrl?: string;
   aiApi?: AiApiConfig;
 }
@@ -47,7 +49,6 @@ export interface AppData {
   searchEngines: SearchEngine[];
   shortcuts: Shortcut[];
   prompts: PromptTemplate[];
-  note: string;
   settings: UserSettings;
 }
 
@@ -109,10 +110,10 @@ export const DEFAULT_DATA: AppData = {
   searchEngines: DEFAULT_ENGINES,
   shortcuts: DEFAULT_SHORTCUTS,
   prompts: DEFAULT_PROMPTS,
-  note: '',
   settings: {
     theme: 'auto',
     openShortcutsInNewTab: false,
+    aiMode: 'web',
     aiWebUrl: DEFAULT_AI_WEB_URL,
   },
 };

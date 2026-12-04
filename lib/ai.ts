@@ -116,32 +116,76 @@ export async function ensureOriginPermission(baseUrl: string): Promise<boolean> 
   }
 }
 
-function extractDeltaContent(payload: unknown): string {
-  if (typeof payload !== 'object' || payload === null) {
+export interface StreamDelta {
+  content: string;
+  reasoning: string;
+}
+
+function readStringField(obj: Record<string, unknown> | undefined, keys: string[]): string {
+  if (!obj) {
     return '';
+  }
+  for (const key of keys) {
+    const value = obj[key];
+    if (typeof value === 'string' && value.length > 0) {
+      return value;
+    }
+  }
+  return '';
+}
+
+function extractStreamDelta(payload: unknown): StreamDelta {
+  if (typeof payload !== 'object' || payload === null) {
+    return { content: '', reasoning: '' };
   }
   const choices = (payload as { choices?: unknown }).choices;
   if (!Array.isArray(choices) || choices.length === 0) {
-    return '';
+    return { content: '', reasoning: '' };
   }
   const first = choices[0] as {
-    delta?: { content?: unknown };
-    message?: { content?: unknown };
+    delta?: Record<string, unknown>;
+    message?: Record<string, unknown>;
   };
-  if (typeof first.delta?.content === 'string') {
-    return first.delta.content;
+  const source = first.delta ?? first.message;
+  return {
+    content: readStringField(source, ['content']),
+    reasoning: readStringField(source, ['reasoning', 'reasoning_content']),
+  };
+}
+
+export function splitInlineThink(raw: string): { reasoning: string; answer: string } {
+  const thinkParts: string[] = [];
+  let cursor = 0;
+  let answer = '';
+
+  while (cursor < raw.length) {
+    const openIdx = raw.indexOf('<think>', cursor);
+    if (openIdx < 0) {
+      answer += raw.slice(cursor);
+      break;
+    }
+    answer += raw.slice(cursor, openIdx);
+    const start = openIdx + '<think>'.length;
+    const closeIdx = raw.indexOf('</think>', start);
+    if (closeIdx < 0) {
+      thinkParts.push(raw.slice(start));
+      break;
+    }
+    thinkParts.push(raw.slice(start, closeIdx));
+    cursor = closeIdx + '</think>'.length;
   }
-  if (typeof first.message?.content === 'string') {
-    return first.message.content;
-  }
-  return '';
+
+  return {
+    reasoning: thinkParts.join('\n').trim(),
+    answer: answer.trimStart(),
+  };
 }
 
 export async function streamQuickAnswer(options: {
   api: AiApiConfig;
   prompt: string;
   signal: AbortSignal;
-  onChunk: (delta: string) => void;
+  onDelta: (delta: StreamDelta) => void;
 }): Promise<void> {
   const endpoint = `${options.api.baseUrl.replace(/\/+$/, '')}/chat/completions`;
   const headers: Record<string, string> = {
@@ -151,6 +195,7 @@ export async function streamQuickAnswer(options: {
     headers.Authorization = `Bearer ${options.api.apiKey}`;
   }
 
+  const isLocal = /localhost|127\.0\.0\.1/i.test(options.api.baseUrl);
   let response: Response;
   try {
     response = await fetch(endpoint, {
@@ -173,7 +218,6 @@ export async function streamQuickAnswer(options: {
     if (options.signal.aborted) {
       return;
     }
-    const isLocal = /localhost|127\.0\.0\.1/i.test(options.api.baseUrl);
     throw new Error(
       isLocal
         ? '无法连接本地接口，请确认 Ollama 已启动并设置 OLLAMA_ORIGINS=*'
@@ -184,6 +228,9 @@ export async function streamQuickAnswer(options: {
   }
 
   if (!response.ok) {
+    if (response.status === 403 && isLocal) {
+      throw new Error('接口返回 403 Forbidden：请为 Ollama 设置 OLLAMA_ORIGINS="*" 并重启服务');
+    }
     let detail = `${response.status} ${response.statusText}`;
     try {
       const errorJson = (await response.json()) as { error?: { message?: string } };
@@ -199,9 +246,9 @@ export async function streamQuickAnswer(options: {
   const contentType = response.headers.get('content-type') ?? '';
   if (!response.body || !contentType.includes('text/event-stream')) {
     const data = (await response.json()) as unknown;
-    const text = extractDeltaContent(data);
-    if (text) {
-      options.onChunk(text);
+    const delta = extractStreamDelta(data);
+    if (delta.content || delta.reasoning) {
+      options.onDelta(delta);
     }
     return;
   }
@@ -231,9 +278,9 @@ export async function streamQuickAnswer(options: {
       }
       try {
         const parsed = JSON.parse(data) as unknown;
-        const delta = extractDeltaContent(parsed);
-        if (delta) {
-          options.onChunk(delta);
+        const delta = extractStreamDelta(parsed);
+        if (delta.content || delta.reasoning) {
+          options.onDelta(delta);
         }
       } catch {
         // Ignore partial or non-JSON SSE keep-alive frames.

@@ -4,7 +4,6 @@ export type RequestMessage =
   | { type: 'data:get' }
   | { type: 'data:import'; payload: unknown }
   | { type: 'settings:update'; payload: Partial<UserSettings> }
-  | { type: 'note:update'; payload: { note: string } }
   | { type: 'search:add'; payload: { name: string; searchUrl: string; keyword?: string } }
   | {
       type: 'search:update';
