@@ -2,11 +2,18 @@ import { defineConfig } from 'wxt';
 
 // See https://wxt.dev/api/config.html
 export default defineConfig({
-  manifest: {
+  manifest: ({ manifestVersion }) => ({
     name: 'PinTab',
     description: 'Custom new tab with search engines and shortcuts.',
-    version: '0.2.2',
+    version: '0.3.0',
     permissions: ['storage'],
+    ...(manifestVersion === 3
+      ? {
+          optional_host_permissions: ['https://*/*', 'http://localhost/*', 'http://127.0.0.1/*'],
+        }
+      : {
+          optional_permissions: ['https://*/*', 'http://localhost/*', 'http://127.0.0.1/*'],
+        }),
     browser_specific_settings: {
       gecko: {
         id: '@pintab-lurenyang',
@@ -19,5 +26,5 @@ export default defineConfig({
     chrome_url_overrides: {
       newtab: 'newtab.html',
     },
-  },
+  }),
 });

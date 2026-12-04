@@ -2,7 +2,7 @@
   "name": "pintab",
   "description": "Custom new tab with search engines and shortcuts.",
   "private": true,
-  "version": "0.2.2",
+  "version": "0.3.0",
   "type": "module",
   "scripts": {
     "dev": "wxt",

@@ -1,13 +1,17 @@
 import {
+  addPrompt,
   addSearchEngine,
   addShortcut,
   getData,
   importData,
   moveShortcut,
+  removePrompt,
   removeSearchEngine,
   removeShortcut,
   reorderShortcuts,
   setDefaultSearchEngine,
+  updateNote,
+  updatePrompt,
   updateSearchEngine,
   updateSettings,
   updateShortcut,
@@ -35,6 +39,9 @@ async function onMessage(request: RequestMessage): Promise<ResponseMessage> {
       case 'settings:update': {
         return ok(await updateSettings(request.payload));
       }
+      case 'note:update': {
+        return ok(await updateNote(request.payload.note));
+      }
       case 'search:add': {
         return ok(await addSearchEngine(request.payload));
       }
@@ -61,6 +68,15 @@ async function onMessage(request: RequestMessage): Promise<ResponseMessage> {
       }
       case 'shortcut:reorder': {
         return ok(await reorderShortcuts(request.payload.orderedIds));
+      }
+      case 'prompt:add': {
+        return ok(await addPrompt(request.payload));
+      }
+      case 'prompt:update': {
+        return ok(await updatePrompt(request.payload));
+      }
+      case 'prompt:remove': {
+        return ok(await removePrompt(request.payload.id));
       }
       default:
         return fail('Unsupported action');

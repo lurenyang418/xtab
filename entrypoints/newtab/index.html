@@ -10,20 +10,39 @@
   <body>
     <div class="atmosphere" aria-hidden="true"></div>
     <main class="page">
-      <button
-        id="openManageDrawer"
-        class="manage-fab"
-        type="button"
-        title="管理"
-        aria-label="打开管理面板"
-      >
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <line x1="4" y1="7" x2="20" y2="7" />
-          <line x1="4" y1="17" x2="20" y2="17" />
-          <circle cx="9" cy="7" r="2.4" />
-          <circle cx="15" cy="17" r="2.4" />
-        </svg>
-      </button>
+      <div class="top-fabs">
+        <button
+          id="toggleNotePanel"
+          class="fab-btn"
+          type="button"
+          title="临时便签 (Alt+N)"
+          aria-label="打开临时便签"
+          aria-expanded="false"
+          aria-controls="notePanel"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z" />
+            <polyline points="14 2 14 8 20 8" />
+            <line x1="8" y1="13" x2="16" y2="13" />
+            <line x1="8" y1="17" x2="13" y2="17" />
+          </svg>
+          <span id="noteDot" class="fab-dot" hidden></span>
+        </button>
+        <button
+          id="openManageDrawer"
+          class="fab-btn manage-fab"
+          type="button"
+          title="管理"
+          aria-label="打开管理面板"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <line x1="4" y1="7" x2="20" y2="7" />
+            <line x1="4" y1="17" x2="20" y2="17" />
+            <circle cx="9" cy="7" r="2.4" />
+            <circle cx="15" cy="17" r="2.4" />
+          </svg>
+        </button>
+      </div>
 
       <section class="search-card">
         <form id="searchForm" class="search-form">
@@ -42,7 +61,12 @@
             </button>
             <ul id="engineMenu" class="engine-menu" role="listbox" aria-label="搜索引擎列表"></ul>
           </div>
-          <input id="queryInput" type="text" placeholder="输入并搜索" autocomplete="off" />
+          <input
+            id="queryInput"
+            type="text"
+            placeholder="输入搜索、网址或 ? 问 AI"
+            autocomplete="off"
+          />
           <button
             id="clearQueryButton"
             class="clear-query"
@@ -55,19 +79,159 @@
               <line x1="6" y1="6" x2="18" y2="18" />
             </svg>
           </button>
-          <button class="search-submit" type="submit" title="搜索" aria-label="搜索">
+          <button
+            id="searchSubmitButton"
+            class="search-submit"
+            type="submit"
+            title="搜索 (Enter)"
+            aria-label="搜索"
+          >
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <circle cx="11" cy="11" r="7" />
               <line x1="20" y1="20" x2="16.65" y2="16.65" />
             </svg>
           </button>
+          <button
+            id="askAiButton"
+            class="search-ai-btn"
+            type="button"
+            title="问 AI (Shift+Enter)"
+            aria-label="问 AI"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3Z" />
+              <path d="M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16Z" />
+            </svg>
+          </button>
         </form>
+      </section>
+
+      <section id="aiAnswerCard" class="ai-answer-card" aria-live="polite" hidden>
+        <header class="ai-answer-head">
+          <div class="ai-answer-meta">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3Z" />
+            </svg>
+            <span id="aiAnswerTitle">AI 快答</span>
+            <span id="aiAnswerStatus" class="ai-status-dot" hidden></span>
+          </div>
+          <div class="ai-answer-actions">
+            <button
+              id="stopAiAnswer"
+              class="glass-icon-btn"
+              type="button"
+              title="停止生成"
+              aria-label="停止生成"
+              hidden
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="6" y="6" width="12" height="12" rx="2" />
+              </svg>
+            </button>
+            <button
+              id="copyAiAnswer"
+              class="glass-icon-btn"
+              type="button"
+              title="复制回答"
+              aria-label="复制回答"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="9" y="9" width="12" height="12" rx="2" />
+                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+              </svg>
+            </button>
+            <button
+              id="openAiWeb"
+              class="glass-icon-btn"
+              type="button"
+              title="在网页 AI 中继续"
+              aria-label="在网页 AI 中继续"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+                <polyline points="15 3 21 3 21 9" />
+                <line x1="10" y1="14" x2="21" y2="3" />
+              </svg>
+            </button>
+            <button
+              id="closeAiAnswer"
+              class="glass-icon-btn"
+              type="button"
+              title="关闭 (Esc)"
+              aria-label="关闭快答卡片"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <line x1="18" y1="6" x2="6" y2="18" />
+                <line x1="6" y1="6" x2="18" y2="18" />
+              </svg>
+            </button>
+          </div>
+        </header>
+        <div id="aiAnswerBody" class="ai-answer-body"></div>
       </section>
 
       <section class="shortcut-section">
         <div id="shortcutGrid" class="shortcut-grid"></div>
       </section>
     </main>
+
+    <section id="notePanel" class="note-panel" aria-label="临时便签" hidden>
+      <header class="note-head">
+        <div class="note-title">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z" />
+            <polyline points="14 2 14 8 20 8" />
+            <line x1="8" y1="13" x2="16" y2="13" />
+            <line x1="8" y1="17" x2="13" y2="17" />
+          </svg>
+          <span id="noteMeta" class="note-meta">已保存</span>
+        </div>
+        <div class="note-actions">
+          <button
+            id="copyNote"
+            class="glass-icon-btn"
+            type="button"
+            title="复制便签"
+            aria-label="复制便签"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="9" y="9" width="12" height="12" rx="2" />
+              <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+            </svg>
+          </button>
+          <button
+            id="clearNote"
+            class="glass-icon-btn danger"
+            type="button"
+            title="清空便签"
+            aria-label="清空便签"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M3 6h18" />
+              <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />
+              <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+            </svg>
+          </button>
+          <button
+            id="closeNotePanel"
+            class="glass-icon-btn"
+            type="button"
+            title="关闭 (Esc)"
+            aria-label="关闭临时便签"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+          </button>
+        </div>
+      </header>
+      <textarea
+        id="scratchpadInput"
+        class="note-textarea"
+        placeholder="记点临时想法、待办或剪贴内容…"
+      ></textarea>
+    </section>
 
     <div id="manageDrawerOverlay" class="drawer-overlay" aria-hidden="true"></div>
     <aside id="manageDrawer" class="manage-drawer" aria-hidden="true">
@@ -169,6 +333,7 @@
           </button>
         </div>
         <form id="engineForm" class="drawer-form" hidden>
+          <div id="enginePresetRow" class="preset-row" aria-label="常用引擎预设"></div>
           <div class="drawer-form-row">
             <input id="engineName" placeholder="名称，如 Google" required />
             <input
@@ -304,6 +469,163 @@
           </div>
         </form>
         <ul id="shortcutList" class="drawer-list"></ul>
+      </section>
+
+      <section class="drawer-section">
+        <div class="drawer-section-head">
+          <div
+            class="section-pill"
+            role="heading"
+            aria-level="3"
+            title="AI 助手与 Prompt 模板"
+            aria-label="AI 助手与 Prompt 模板"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3Z" />
+              <path d="M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16Z" />
+            </svg>
+            <span id="promptCount" class="section-count">0</span>
+          </div>
+          <div class="drawer-section-actions">
+            <button
+              id="toggleAiConfig"
+              class="icon-btn icon-btn-sm"
+              type="button"
+              title="配置 AI（网页入口 / BYOK API）"
+              aria-label="配置 AI 接口与网页入口"
+              aria-expanded="false"
+              aria-controls="aiConfigForm"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="8" cy="15" r="4" />
+                <path d="M10.85 12.15 19 4" />
+                <path d="M18 5l2 2" />
+                <path d="M15 8l2 2" />
+              </svg>
+            </button>
+            <button
+              id="togglePromptForm"
+              class="icon-btn icon-btn-sm icon-btn-primary icon-btn-add"
+              type="button"
+              title="添加 Prompt 快捷前缀"
+              aria-label="添加 Prompt 快捷前缀"
+              aria-expanded="false"
+              aria-controls="promptForm"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <line x1="12" y1="5" x2="12" y2="19" />
+                <line x1="5" y1="12" x2="19" y2="12" />
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <form id="aiConfigForm" class="drawer-form" hidden>
+          <div id="aiWebPresetRow" class="preset-row" aria-label="网页 AI 预设"></div>
+          <input id="aiWebUrl" placeholder="默认网页 AI URL，包含 {query}" autocomplete="off" />
+          <div class="form-divider" aria-hidden="true"></div>
+          <div id="aiApiPresetRow" class="preset-row" aria-label="原地快答 API 预设"></div>
+          <input
+            id="aiApiBaseUrl"
+            placeholder="BYOK / Ollama Base URL（留空则跳网页 AI）"
+            autocomplete="off"
+          />
+          <div class="drawer-form-row">
+            <input id="aiApiModel" placeholder="模型，如 gpt-4o-mini" autocomplete="off" />
+            <input
+              id="aiApiKey"
+              type="password"
+              placeholder="API Key（Ollama 可空）"
+              autocomplete="off"
+            />
+          </div>
+          <div class="drawer-form-footer">
+            <button
+              id="clearAiApi"
+              class="icon-btn icon-btn-sm icon-btn-danger"
+              type="button"
+              title="清空 API 配置（仅用网页 AI）"
+              aria-label="清空 API 配置"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M3 6h18" />
+                <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />
+                <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+              </svg>
+            </button>
+            <div class="drawer-form-actions">
+              <button
+                id="cancelAiConfig"
+                class="icon-btn icon-btn-sm"
+                type="button"
+                title="取消"
+                aria-label="取消"
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <line x1="18" y1="6" x2="6" y2="18" />
+                  <line x1="6" y1="6" x2="18" y2="18" />
+                </svg>
+              </button>
+              <button
+                class="icon-btn icon-btn-sm icon-btn-primary"
+                type="submit"
+                title="保存 AI 配置"
+                aria-label="保存 AI 配置"
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <polyline points="20 6 9 17 4 12" />
+                </svg>
+              </button>
+            </div>
+          </div>
+        </form>
+
+        <form id="promptForm" class="drawer-form" hidden>
+          <div class="drawer-form-row">
+            <input
+              id="promptKeyword"
+              class="input-keyword"
+              placeholder="简写 tr"
+              maxlength="12"
+              autocomplete="off"
+              required
+            />
+            <input id="promptName" placeholder="名称，如 翻译" required />
+          </div>
+          <textarea
+            id="promptTemplate"
+            class="drawer-textarea"
+            rows="3"
+            placeholder="模板内容，用 {query} 代表输入内容"
+            required
+          ></textarea>
+          <div class="drawer-form-actions">
+            <button
+              id="cancelPromptEdit"
+              class="icon-btn icon-btn-sm"
+              type="button"
+              title="取消"
+              aria-label="取消"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <line x1="18" y1="6" x2="6" y2="18" />
+                <line x1="6" y1="6" x2="18" y2="18" />
+              </svg>
+            </button>
+            <button
+              class="icon-btn icon-btn-sm icon-btn-primary"
+              type="submit"
+              title="添加 Prompt"
+              aria-label="添加 Prompt"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <polyline points="20 6 9 17 4 12" />
+              </svg>
+            </button>
+          </div>
+        </form>
+
+        <ul id="promptList" class="drawer-list"></ul>
       </section>
     </aside>
 

@@ -1,8 +1,11 @@
 import {
+  DEFAULT_AI_WEB_URL,
   DEFAULT_DATA,
   SHORTCUT_TONE_COUNT,
   STORAGE_KEY,
+  type AiApiConfig,
   type AppData,
+  type PromptTemplate,
   type SearchEngine,
   type Shortcut,
   type ThemeMode,
@@ -21,25 +24,6 @@ function cloneDefaults(): AppData {
 
 function sortByOrder<T extends { order: number }>(list: T[]): T[] {
   return [...list].sort((a, b) => a.order - b.order);
-}
-
-function normalizeData(input: Partial<AppData> | undefined): AppData {
-  const merged: AppData = {
-    ...cloneDefaults(),
-    ...input,
-    settings: {
-      ...cloneDefaults().settings,
-      ...input?.settings,
-    },
-    searchEngines: sortByOrder(input?.searchEngines ?? cloneDefaults().searchEngines),
-    shortcuts: sortByOrder(input?.shortcuts ?? cloneDefaults().shortcuts),
-  };
-
-  if (!merged.searchEngines.some((engine) => engine.isDefault) && merged.searchEngines.length > 0) {
-    merged.searchEngines[0]!.isDefault = true;
-  }
-
-  return merged;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -89,6 +73,53 @@ function normalizeTone(value: unknown): number | undefined {
   return value >= 0 && value < SHORTCUT_TONE_COUNT ? value : undefined;
 }
 
+function normalizeAiApi(value: unknown): AiApiConfig | undefined {
+  if (!isRecord(value)) {
+    return undefined;
+  }
+  const baseUrl = typeof value.baseUrl === 'string' ? value.baseUrl.trim().replace(/\/+$/, '') : '';
+  const apiKey = typeof value.apiKey === 'string' ? value.apiKey.trim() : '';
+  const model = typeof value.model === 'string' ? value.model.trim() : '';
+
+  if (!baseUrl && !model && !apiKey) {
+    return undefined;
+  }
+  if (!baseUrl || !isHttpUrl(baseUrl)) {
+    throw new Error('AI API Base URL 必须是有效的 HTTP/HTTPS 地址');
+  }
+  if (!model) {
+    throw new Error('请填写 AI 模型名称');
+  }
+
+  return { baseUrl, apiKey, model };
+}
+
+function normalizeData(input: Partial<AppData> | undefined): AppData {
+  const defaults = cloneDefaults();
+  const merged: AppData = {
+    ...defaults,
+    ...input,
+    settings: {
+      ...defaults.settings,
+      ...input?.settings,
+    },
+    searchEngines: sortByOrder(input?.searchEngines ?? defaults.searchEngines),
+    shortcuts: sortByOrder(input?.shortcuts ?? defaults.shortcuts),
+    prompts: sortByOrder(input?.prompts ?? defaults.prompts),
+    note: typeof input?.note === 'string' ? input.note : defaults.note,
+  };
+
+  if (!merged.settings.aiWebUrl) {
+    merged.settings.aiWebUrl = DEFAULT_AI_WEB_URL;
+  }
+
+  if (!merged.searchEngines.some((engine) => engine.isDefault) && merged.searchEngines.length > 0) {
+    merged.searchEngines[0]!.isDefault = true;
+  }
+
+  return merged;
+}
+
 function parseImportedData(input: unknown): Partial<AppData> {
   if (!isRecord(input)) {
     throw new Error('配置文件格式无效');
@@ -100,6 +131,8 @@ function parseImportedData(input: unknown): Partial<AppData> {
 
   const engines = input.searchEngines;
   const shortcuts = input.shortcuts;
+  const prompts = input.prompts;
+  const note = input.note;
   const settings = input.settings;
 
   if (!Array.isArray(engines) || !Array.isArray(shortcuts) || !isRecord(settings)) {
@@ -174,6 +207,48 @@ function parseImportedData(input: unknown): Partial<AppData> {
     };
   });
 
+  let importedPrompts: PromptTemplate[] | undefined;
+  if (prompts !== undefined) {
+    if (!Array.isArray(prompts)) {
+      throw new Error('配置文件中的 Prompt 模板格式无效');
+    }
+    importedPrompts = prompts.map((prompt) => {
+      if (
+        !isRecord(prompt) ||
+        typeof prompt.id !== 'string' ||
+        typeof prompt.keyword !== 'string' ||
+        typeof prompt.name !== 'string' ||
+        typeof prompt.template !== 'string' ||
+        typeof prompt.order !== 'number'
+      ) {
+        throw new Error('配置文件中的 Prompt 模板格式无效');
+      }
+      const keyword = normalizeKeyword(prompt.keyword);
+      if (!prompt.id.trim() || !keyword || !prompt.name.trim() || !prompt.template.trim()) {
+        throw new Error('配置文件中的 Prompt 模板字段不完整');
+      }
+      if (!isValidOrder(prompt.order)) {
+        throw new Error('配置文件中的 Prompt 模板排序无效');
+      }
+      return {
+        id: prompt.id,
+        keyword,
+        name: prompt.name.trim(),
+        template: prompt.template.trim(),
+        order: prompt.order,
+      };
+    });
+
+    const promptIds = new Set(importedPrompts.map((prompt) => prompt.id));
+    if (promptIds.size !== importedPrompts.length) {
+      throw new Error('配置文件中的 Prompt ID 不能重复');
+    }
+  }
+
+  if (note !== undefined && typeof note !== 'string') {
+    throw new Error('配置文件中的便签内容无效');
+  }
+
   const engineIds = new Set(importedEngines.map((engine) => engine.id));
   if (engineIds.size !== importedEngines.length) {
     throw new Error('配置文件中的搜索引擎 ID 不能重复');
@@ -199,13 +274,34 @@ function parseImportedData(input: unknown): Partial<AppData> {
     throw new Error('配置文件中的快捷方式打开方式无效');
   }
 
+  let aiWebUrl = DEFAULT_AI_WEB_URL;
+  if (settings.aiWebUrl !== undefined) {
+    if (
+      typeof settings.aiWebUrl !== 'string' ||
+      !isHttpUrl(settings.aiWebUrl) ||
+      !settings.aiWebUrl.includes('{query}')
+    ) {
+      throw new Error('配置文件中的 AI 网页 URL 无效');
+    }
+    aiWebUrl = settings.aiWebUrl;
+  }
+
+  let aiApi: AiApiConfig | undefined;
+  if (settings.aiApi !== undefined) {
+    aiApi = normalizeAiApi(settings.aiApi);
+  }
+
   return {
     schemaVersion: DEFAULT_DATA.schemaVersion,
     searchEngines: importedEngines,
     shortcuts: importedShortcuts,
+    ...(importedPrompts !== undefined ? { prompts: importedPrompts } : {}),
+    ...(note !== undefined ? { note } : {}),
     settings: {
       theme: settings.theme,
       openShortcutsInNewTab: settings.openShortcutsInNewTab ?? false,
+      aiWebUrl,
+      ...(aiApi ? { aiApi } : {}),
     },
   };
 }
@@ -243,14 +339,37 @@ export async function updateData(mutator: (current: AppData) => AppData): Promis
 export async function updateSettings(patch: Partial<UserSettings>): Promise<AppData> {
   return updateData((current) => {
     const nextSettings: UserSettings = { ...current.settings };
+
     if (patch.theme !== undefined) {
       if (!isThemeMode(patch.theme)) {
         throw new Error('主题设置无效');
       }
       nextSettings.theme = patch.theme;
     }
+
     if (patch.openShortcutsInNewTab !== undefined) {
       nextSettings.openShortcutsInNewTab = Boolean(patch.openShortcutsInNewTab);
+    }
+
+    if (patch.aiWebUrl !== undefined) {
+      const trimmed = patch.aiWebUrl.trim();
+      if (!trimmed) {
+        nextSettings.aiWebUrl = DEFAULT_AI_WEB_URL;
+      } else {
+        if (!isHttpUrl(trimmed) || !trimmed.includes('{query}')) {
+          throw new Error('AI 网页 URL 必须有效并包含 {query}');
+        }
+        nextSettings.aiWebUrl = trimmed;
+      }
+    }
+
+    if ('aiApi' in patch) {
+      const normalized = normalizeAiApi(patch.aiApi);
+      if (normalized) {
+        nextSettings.aiApi = normalized;
+      } else {
+        delete nextSettings.aiApi;
+      }
     }
 
     return {
@@ -258,6 +377,13 @@ export async function updateSettings(patch: Partial<UserSettings>): Promise<AppD
       settings: nextSettings,
     };
   });
+}
+
+export async function updateNote(note: string): Promise<AppData> {
+  return updateData((current) => ({
+    ...current,
+    note,
+  }));
 }
 
 export async function addSearchEngine(
@@ -453,4 +579,61 @@ export async function reorderShortcuts(orderedIds: string[]): Promise<AppData> {
       shortcuts: reordered.map((item, order) => ({ ...item, order })),
     };
   });
+}
+
+export async function addPrompt(payload: Omit<PromptTemplate, 'id' | 'order'>): Promise<AppData> {
+  return updateData((current) => {
+    const keyword = normalizeKeyword(payload.keyword);
+    const name = payload.name.trim();
+    const template = payload.template.trim();
+    if (!keyword || !name || !template) {
+      throw new Error('请填写完整的 Prompt 简写、名称和模板');
+    }
+
+    const item: PromptTemplate = {
+      id: `prompt-${crypto.randomUUID()}`,
+      keyword,
+      name,
+      template,
+      order: current.prompts.length,
+    };
+
+    return {
+      ...current,
+      prompts: [...current.prompts, item],
+    };
+  });
+}
+
+export async function updatePrompt(
+  payload: Pick<PromptTemplate, 'id' | 'keyword' | 'name' | 'template'>,
+): Promise<AppData> {
+  return updateData((current) => {
+    if (!current.prompts.some((item) => item.id === payload.id)) {
+      throw new Error('Prompt 模板不存在');
+    }
+
+    const keyword = normalizeKeyword(payload.keyword);
+    const name = payload.name.trim();
+    const template = payload.template.trim();
+    if (!keyword || !name || !template) {
+      throw new Error('请填写完整的 Prompt 简写、名称和模板');
+    }
+
+    return {
+      ...current,
+      prompts: current.prompts.map((item) =>
+        item.id === payload.id ? { ...item, keyword, name, template } : item,
+      ),
+    };
+  });
+}
+
+export async function removePrompt(id: string): Promise<AppData> {
+  return updateData((current) => ({
+    ...current,
+    prompts: current.prompts
+      .filter((item) => item.id !== id)
+      .map((item, index) => ({ ...item, order: index })),
+  }));
 }

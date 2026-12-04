@@ -20,9 +20,25 @@ export interface Shortcut {
   order: number;
 }
 
+export interface PromptTemplate {
+  id: string;
+  keyword: string;
+  name: string;
+  template: string;
+  order: number;
+}
+
+export interface AiApiConfig {
+  baseUrl: string;
+  apiKey: string;
+  model: string;
+}
+
 export interface UserSettings {
   theme: ThemeMode;
   openShortcutsInNewTab?: boolean;
+  aiWebUrl?: string;
+  aiApi?: AiApiConfig;
 }
 
 export interface AppData {
@@ -30,10 +46,14 @@ export interface AppData {
   updatedAt: string;
   searchEngines: SearchEngine[];
   shortcuts: Shortcut[];
+  prompts: PromptTemplate[];
+  note: string;
   settings: UserSettings;
 }
 
 export const STORAGE_KEY = 'xtab:data';
+
+export const DEFAULT_AI_WEB_URL = 'https://chatgpt.com/?q={query}';
 
 export const DEFAULT_ENGINES: SearchEngine[] = [
   {
@@ -59,13 +79,40 @@ export const DEFAULT_SHORTCUTS: Shortcut[] = [
   { id: 'outlook', title: 'Outlook', url: 'https://outlook.live.com/', order: 1 },
 ];
 
+export const DEFAULT_PROMPTS: PromptTemplate[] = [
+  {
+    id: 'prompt-translate',
+    keyword: 'tr',
+    name: '翻译',
+    template: '请将以下内容翻译成自然流畅的中文，如已是中文则翻译成地道英文：\n\n{query}',
+    order: 0,
+  },
+  {
+    id: 'prompt-cmd',
+    keyword: 'cmd',
+    name: '命令',
+    template: '请只给出最简洁的命令行指令及一句话说明：\n\n{query}',
+    order: 1,
+  },
+  {
+    id: 'prompt-polish',
+    keyword: 'sum',
+    name: '润色',
+    template: '请用简洁要点总结或润色以下内容：\n\n{query}',
+    order: 2,
+  },
+];
+
 export const DEFAULT_DATA: AppData = {
   schemaVersion: 1,
   updatedAt: new Date(0).toISOString(),
   searchEngines: DEFAULT_ENGINES,
   shortcuts: DEFAULT_SHORTCUTS,
+  prompts: DEFAULT_PROMPTS,
+  note: '',
   settings: {
     theme: 'auto',
     openShortcutsInNewTab: false,
+    aiWebUrl: DEFAULT_AI_WEB_URL,
   },
 };

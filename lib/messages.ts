@@ -4,6 +4,7 @@ export type RequestMessage =
   | { type: 'data:get' }
   | { type: 'data:import'; payload: unknown }
   | { type: 'settings:update'; payload: Partial<UserSettings> }
+  | { type: 'note:update'; payload: { note: string } }
   | { type: 'search:add'; payload: { name: string; searchUrl: string; keyword?: string } }
   | {
       type: 'search:update';
@@ -18,7 +19,13 @@ export type RequestMessage =
     }
   | { type: 'shortcut:remove'; payload: { id: string } }
   | { type: 'shortcut:move'; payload: { id: string; direction: 'up' | 'down' } }
-  | { type: 'shortcut:reorder'; payload: { orderedIds: string[] } };
+  | { type: 'shortcut:reorder'; payload: { orderedIds: string[] } }
+  | { type: 'prompt:add'; payload: { keyword: string; name: string; template: string } }
+  | {
+      type: 'prompt:update';
+      payload: { id: string; keyword: string; name: string; template: string };
+    }
+  | { type: 'prompt:remove'; payload: { id: string } };
 
 export interface ResponseMessage {
   ok: boolean;
