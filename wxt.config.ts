@@ -5,7 +5,7 @@ export default defineConfig({
   manifest: {
     name: 'PinTab',
     description: 'Custom new tab with search engines and shortcuts.',
-    version: '0.2.1',
+    version: '0.2.2',
     permissions: ['storage'],
     browser_specific_settings: {
       gecko: {
