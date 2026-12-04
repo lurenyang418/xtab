@@ -19,10 +19,10 @@
     "postinstall": "wxt prepare"
   },
   "devDependencies": {
-    "oxfmt": "^0.68.0",
-    "oxlint": "^1.78.0",
+    "oxfmt": "^0.81.0",
+    "oxlint": "^1.96.0",
     "typescript": "^7.0.2",
-    "web-ext": "^10.6.0",
-    "wxt": "^0.21.4"
+    "web-ext": "^10.9.0",
+    "wxt": "^0.21.5"
   }
 }
