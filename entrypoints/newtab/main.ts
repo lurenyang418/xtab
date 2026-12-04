@@ -1,10 +1,19 @@
 import { sendMessage } from '../../lib/api';
 import type { AppData, SearchEngine, Shortcut } from '../../lib/types';
 
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+type IconKind = 'star' | 'edit' | 'delete' | 'up' | 'down' | 'plus' | 'check';
+
+const SHORTCUT_TONE_COUNT = 8;
+
 let currentData: AppData | null = null;
 let selectedEngineId = '';
 let editingEngineId = '';
 let editingShortcutId = '';
+let engineFormOpen = false;
+let shortcutFormOpen = false;
+let configStatusTimer: number | null = null;
 
 function sortEngines(list: SearchEngine[]): SearchEngine[] {
   return [...list].sort((a, b) => a.order - b.order);
@@ -12,6 +21,84 @@ function sortEngines(list: SearchEngine[]): SearchEngine[] {
 
 function sortShortcuts(list: Shortcut[]): Shortcut[] {
   return [...list].sort((a, b) => a.order - b.order);
+}
+
+function createSvgElement<K extends keyof SVGElementTagNameMap>(
+  tag: K,
+  attrs: Record<string, string>,
+): SVGElementTagNameMap[K] {
+  const el = document.createElementNS(SVG_NS, tag);
+  for (const [key, value] of Object.entries(attrs)) {
+    el.setAttribute(key, value);
+  }
+  return el;
+}
+
+function createIconSvg(kind: IconKind): SVGSVGElement {
+  const svg = createSvgElement('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' });
+
+  switch (kind) {
+    case 'star':
+      svg.appendChild(
+        createSvgElement('polygon', {
+          points:
+            '12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2',
+        }),
+      );
+      break;
+    case 'edit':
+      svg.append(
+        createSvgElement('path', { d: 'M12 20h9' }),
+        createSvgElement('path', {
+          d: 'M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z',
+        }),
+      );
+      break;
+    case 'delete':
+      svg.append(
+        createSvgElement('path', { d: 'M3 6h18' }),
+        createSvgElement('path', { d: 'M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6' }),
+        createSvgElement('path', { d: 'M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2' }),
+      );
+      break;
+    case 'up':
+      svg.appendChild(createSvgElement('polyline', { points: '18 15 12 9 6 15' }));
+      break;
+    case 'down':
+      svg.appendChild(createSvgElement('polyline', { points: '6 9 12 15 18 9' }));
+      break;
+    case 'plus':
+      svg.append(
+        createSvgElement('line', { x1: '12', y1: '5', x2: '12', y2: '19' }),
+        createSvgElement('line', { x1: '5', y1: '12', x2: '19', y2: '12' }),
+      );
+      break;
+    case 'check':
+      svg.appendChild(createSvgElement('polyline', { points: '20 6 9 17 4 12' }));
+      break;
+  }
+
+  return svg;
+}
+
+function createActionButton(options: {
+  icon: IconKind;
+  label: string;
+  className?: string;
+  disabled?: boolean;
+  onClick: () => void | Promise<void>;
+}): HTMLButtonElement {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = `icon-btn icon-btn-sm${options.className ? ` ${options.className}` : ''}`;
+  button.title = options.label;
+  button.setAttribute('aria-label', options.label);
+  button.disabled = Boolean(options.disabled);
+  button.appendChild(createIconSvg(options.icon));
+  button.addEventListener('click', () => {
+    void options.onClick();
+  });
+  return button;
 }
 
 function normalizeHttpUrl(value: string): string | null {
@@ -30,6 +117,11 @@ function setDrawerOpen(open: boolean): void {
   const overlay = document.querySelector<HTMLElement>('#manageDrawerOverlay');
   drawer?.setAttribute('aria-hidden', open ? 'false' : 'true');
   overlay?.setAttribute('aria-hidden', open ? 'false' : 'true');
+  if (!open) {
+    setEngineFormState(false);
+    setShortcutFormState(false);
+    setConfigStatus('');
+  }
 }
 
 function setEngineMenuOpen(open: boolean): void {
@@ -39,51 +131,89 @@ function setEngineMenuOpen(open: boolean): void {
   toggle?.setAttribute('aria-expanded', open ? 'true' : 'false');
 }
 
-function setEngineEdit(engine: SearchEngine | null): void {
-  editingEngineId = engine?.id ?? '';
+function setEngineFormState(open: boolean, engine: SearchEngine | null = null): void {
+  if (open && shortcutFormOpen) {
+    setShortcutFormState(false);
+  }
+  engineFormOpen = open;
+  editingEngineId = open ? (engine?.id ?? '') : '';
 
   const nameInput = document.querySelector<HTMLInputElement>('#engineName');
   const urlInput = document.querySelector<HTMLInputElement>('#engineUrl');
   const form = document.querySelector<HTMLFormElement>('#engineForm');
+  const toggle = document.querySelector<HTMLButtonElement>('#toggleEngineForm');
   const submit = document.querySelector<HTMLButtonElement>('#engineForm button[type="submit"]');
-  const cancel = document.querySelector<HTMLButtonElement>('#cancelEngineEdit');
 
-  form?.classList.toggle('editing', Boolean(engine));
+  if (form) {
+    form.hidden = !open;
+    form.classList.toggle('editing', open && Boolean(engine));
+    if (open) {
+      form.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
+  }
+  if (toggle) {
+    const label = open ? '收起表单' : '添加搜索引擎';
+    toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+    toggle.title = label;
+    toggle.setAttribute('aria-label', label);
+  }
   if (nameInput) {
-    nameInput.value = engine?.name ?? '';
+    nameInput.value = open ? (engine?.name ?? '') : '';
   }
   if (urlInput) {
-    urlInput.value = engine?.searchUrl ?? '';
+    urlInput.setCustomValidity('');
+    urlInput.value = open ? (engine?.searchUrl ?? '') : '';
   }
   if (submit) {
-    submit.textContent = engine ? '保存修改' : '添加引擎';
+    const submitLabel = engine ? '保存修改' : '添加搜索引擎';
+    submit.title = submitLabel;
+    submit.setAttribute('aria-label', submitLabel);
   }
-  if (cancel) {
-    cancel.hidden = !engine;
+  if (currentData) {
+    renderEngineList(currentData.searchEngines);
   }
 }
 
-function setShortcutEdit(shortcut: Shortcut | null): void {
-  editingShortcutId = shortcut?.id ?? '';
+function setShortcutFormState(open: boolean, shortcut: Shortcut | null = null): void {
+  if (open && engineFormOpen) {
+    setEngineFormState(false);
+  }
+  shortcutFormOpen = open;
+  editingShortcutId = open ? (shortcut?.id ?? '') : '';
 
   const titleInput = document.querySelector<HTMLInputElement>('#shortcutTitle');
   const urlInput = document.querySelector<HTMLInputElement>('#shortcutUrl');
   const form = document.querySelector<HTMLFormElement>('#shortcutForm');
+  const toggle = document.querySelector<HTMLButtonElement>('#toggleShortcutForm');
   const submit = document.querySelector<HTMLButtonElement>('#shortcutForm button[type="submit"]');
-  const cancel = document.querySelector<HTMLButtonElement>('#cancelShortcutEdit');
 
-  form?.classList.toggle('editing', Boolean(shortcut));
+  if (form) {
+    form.hidden = !open;
+    form.classList.toggle('editing', open && Boolean(shortcut));
+    if (open) {
+      form.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
+  }
+  if (toggle) {
+    const label = open ? '收起表单' : '添加快捷方式';
+    toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+    toggle.title = label;
+    toggle.setAttribute('aria-label', label);
+  }
   if (titleInput) {
-    titleInput.value = shortcut?.title ?? '';
+    titleInput.value = open ? (shortcut?.title ?? '') : '';
   }
   if (urlInput) {
-    urlInput.value = shortcut?.url ?? '';
+    urlInput.setCustomValidity('');
+    urlInput.value = open ? (shortcut?.url ?? '') : '';
   }
   if (submit) {
-    submit.textContent = shortcut ? '保存修改' : '添加快捷方式';
+    const submitLabel = shortcut ? '保存修改' : '添加快捷方式';
+    submit.title = submitLabel;
+    submit.setAttribute('aria-label', submitLabel);
   }
-  if (cancel) {
-    cancel.hidden = !shortcut;
+  if (currentData) {
+    renderShortcutList(currentData.shortcuts);
   }
 }
 
@@ -93,6 +223,18 @@ function getActiveEngine(data: AppData): SearchEngine | undefined {
     data.searchEngines.find((engine) => engine.isDefault) ??
     data.searchEngines[0]
   );
+}
+
+function getShortcutToneIndex(seed: string): number {
+  let hash = 0;
+  for (const ch of seed) {
+    hash = (hash * 31 + (ch.codePointAt(0) ?? 0)) >>> 0;
+  }
+  return hash % SHORTCUT_TONE_COUNT;
+}
+
+function getShortcutMonogram(title: string): string {
+  return Array.from(title.trim()).slice(0, 2).join('').toUpperCase();
 }
 
 function renderMainShortcuts(shortcuts: Shortcut[]): void {
@@ -107,10 +249,12 @@ function renderMainShortcuts(shortcuts: Shortcut[]): void {
     const empty = document.createElement('button');
     empty.type = 'button';
     empty.className = 'shortcut-empty';
-    empty.textContent = '添加快捷方式';
+    empty.title = '添加快捷方式';
+    empty.setAttribute('aria-label', '添加快捷方式');
+    empty.appendChild(createIconSvg('plus'));
     empty.addEventListener('click', () => {
       setDrawerOpen(true);
-      setShortcutEdit(null);
+      setShortcutFormState(true, null);
       document.querySelector<HTMLInputElement>('#shortcutTitle')?.focus();
     });
     grid.appendChild(empty);
@@ -125,7 +269,8 @@ function renderMainShortcuts(shortcuts: Shortcut[]): void {
 
     const badge = document.createElement('span');
     badge.className = 'badge';
-    badge.textContent = item.title.slice(0, 2).toUpperCase();
+    badge.dataset.tone = String(getShortcutToneIndex(`${item.title}|${item.url}`));
+    badge.textContent = getShortcutMonogram(item.title);
 
     const label = document.createElement('span');
     label.className = 'label';
@@ -160,7 +305,7 @@ function renderEngineSelect(data: AppData): void {
 
     const check = document.createElement('span');
     check.className = 'check';
-    check.textContent = '✓';
+    check.appendChild(createIconSvg('check'));
 
     const text = document.createElement('span');
     text.textContent = engine.name;
@@ -184,41 +329,68 @@ function renderEngineSelect(data: AppData): void {
   }
 }
 
+function createEmptyListItem(label: string, onClick: () => void): HTMLLIElement {
+  const empty = document.createElement('li');
+  empty.className = 'drawer-empty';
+
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'drawer-empty-btn';
+  button.title = label;
+  button.setAttribute('aria-label', label);
+  button.appendChild(createIconSvg('plus'));
+  button.addEventListener('click', onClick);
+
+  empty.appendChild(button);
+  return empty;
+}
+
 function renderEngineList(engines: SearchEngine[]): void {
   const list = document.querySelector<HTMLUListElement>('#engineList');
+  const count = document.querySelector<HTMLSpanElement>('#engineCount');
+  if (count) {
+    count.textContent = String(engines.length);
+  }
   if (!list) {
     return;
   }
 
+  const sorted = sortEngines(engines);
   list.innerHTML = '';
-  for (const engine of sortEngines(engines)) {
+
+  if (sorted.length === 0) {
+    list.appendChild(
+      createEmptyListItem('添加搜索引擎', () => {
+        setEngineFormState(true, null);
+        document.querySelector<HTMLInputElement>('#engineName')?.focus();
+      }),
+    );
+    return;
+  }
+
+  for (const engine of sorted) {
+    const isEditing = engineFormOpen && editingEngineId === engine.id;
     const item = document.createElement('li');
-    item.className = 'drawer-item';
+    item.className = `drawer-item${isEditing ? ' is-editing' : ''}`;
 
     const meta = document.createElement('main');
     const title = document.createElement('strong');
-    title.textContent = engine.name + (engine.isDefault ? ' (默认)' : '');
+    title.textContent = engine.name;
+    title.title = engine.name;
     const desc = document.createElement('small');
     desc.textContent = engine.searchUrl;
+    desc.title = engine.searchUrl;
     meta.append(title, desc);
 
     const actions = document.createElement('div');
     actions.className = 'drawer-actions';
 
-    const edit = document.createElement('button');
-    edit.type = 'button';
-    edit.textContent = '编辑';
-    edit.addEventListener('click', () => {
-      setEngineEdit(engine);
-      document.querySelector<HTMLInputElement>('#engineName')?.focus();
-    });
-    actions.appendChild(edit);
-
-    if (!engine.isDefault) {
-      const setDefault = document.createElement('button');
-      setDefault.type = 'button';
-      setDefault.textContent = '设默认';
-      setDefault.addEventListener('click', async () => {
+    const setDefault = createActionButton({
+      icon: 'star',
+      label: engine.isDefault ? '当前默认引擎' : '设为默认',
+      className: `icon-btn-star${engine.isDefault ? ' is-active' : ''}`,
+      disabled: engine.isDefault,
+      onClick: async () => {
         const response = await sendMessage({
           type: 'search:setDefault',
           payload: { id: engine.id },
@@ -226,27 +398,42 @@ function renderEngineList(engines: SearchEngine[]): void {
         if (response.ok && response.data) {
           applyData(response.data);
         }
-      });
-      actions.appendChild(setDefault);
-    }
-
-    const remove = document.createElement('button');
-    remove.type = 'button';
-    remove.textContent = '删除';
-    remove.addEventListener('click', async () => {
-      const response = await sendMessage({
-        type: 'search:remove',
-        payload: { id: engine.id },
-      });
-      if (response.ok && response.data) {
-        if (editingEngineId === engine.id) {
-          setEngineEdit(null);
-        }
-        applyData(response.data);
-      }
+      },
     });
-    actions.appendChild(remove);
 
+    const edit = createActionButton({
+      icon: 'edit',
+      label: isEditing ? '收起编辑' : '编辑',
+      className: isEditing ? 'is-active' : undefined,
+      onClick: () => {
+        if (isEditing) {
+          setEngineFormState(false);
+          return;
+        }
+        setEngineFormState(true, engine);
+        document.querySelector<HTMLInputElement>('#engineName')?.focus();
+      },
+    });
+
+    const remove = createActionButton({
+      icon: 'delete',
+      label: '删除',
+      className: 'icon-btn-danger',
+      onClick: async () => {
+        const response = await sendMessage({
+          type: 'search:remove',
+          payload: { id: engine.id },
+        });
+        if (response.ok && response.data) {
+          if (editingEngineId === engine.id) {
+            setEngineFormState(false);
+          }
+          applyData(response.data);
+        }
+      },
+    });
+
+    actions.append(setDefault, edit, remove);
     item.append(meta, actions);
     list.appendChild(item);
   }
@@ -254,76 +441,107 @@ function renderEngineList(engines: SearchEngine[]): void {
 
 function renderShortcutList(shortcuts: Shortcut[]): void {
   const list = document.querySelector<HTMLUListElement>('#shortcutList');
+  const count = document.querySelector<HTMLSpanElement>('#shortcutCount');
+  if (count) {
+    count.textContent = String(shortcuts.length);
+  }
   if (!list) {
     return;
   }
 
+  const sorted = sortShortcuts(shortcuts);
   list.innerHTML = '';
-  for (const shortcut of sortShortcuts(shortcuts)) {
+
+  if (sorted.length === 0) {
+    list.appendChild(
+      createEmptyListItem('添加快捷方式', () => {
+        setShortcutFormState(true, null);
+        document.querySelector<HTMLInputElement>('#shortcutTitle')?.focus();
+      }),
+    );
+    return;
+  }
+
+  for (const [index, shortcut] of sorted.entries()) {
+    const isEditing = shortcutFormOpen && editingShortcutId === shortcut.id;
     const item = document.createElement('li');
-    item.className = 'drawer-item';
+    item.className = `drawer-item${isEditing ? ' is-editing' : ''}`;
 
     const meta = document.createElement('main');
     const title = document.createElement('strong');
     title.textContent = shortcut.title;
+    title.title = shortcut.title;
     const desc = document.createElement('small');
     desc.textContent = shortcut.url;
+    desc.title = shortcut.url;
     meta.append(title, desc);
 
     const actions = document.createElement('div');
     actions.className = 'drawer-actions';
 
-    const edit = document.createElement('button');
-    edit.type = 'button';
-    edit.textContent = '编辑';
-    edit.addEventListener('click', () => {
-      setShortcutEdit(shortcut);
-      document.querySelector<HTMLInputElement>('#shortcutTitle')?.focus();
-    });
-
-    const up = document.createElement('button');
-    up.type = 'button';
-    up.textContent = '上移';
-    up.addEventListener('click', async () => {
-      const response = await sendMessage({
-        type: 'shortcut:move',
-        payload: { id: shortcut.id, direction: 'up' },
-      });
-      if (response.ok && response.data) {
-        applyData(response.data);
-      }
-    });
-
-    const down = document.createElement('button');
-    down.type = 'button';
-    down.textContent = '下移';
-    down.addEventListener('click', async () => {
-      const response = await sendMessage({
-        type: 'shortcut:move',
-        payload: { id: shortcut.id, direction: 'down' },
-      });
-      if (response.ok && response.data) {
-        applyData(response.data);
-      }
-    });
-
-    const remove = document.createElement('button');
-    remove.type = 'button';
-    remove.textContent = '删除';
-    remove.addEventListener('click', async () => {
-      const response = await sendMessage({
-        type: 'shortcut:remove',
-        payload: { id: shortcut.id },
-      });
-      if (response.ok && response.data) {
-        if (editingShortcutId === shortcut.id) {
-          setShortcutEdit(null);
+    const up = createActionButton({
+      icon: 'up',
+      label: '上移',
+      disabled: index === 0,
+      onClick: async () => {
+        const response = await sendMessage({
+          type: 'shortcut:move',
+          payload: { id: shortcut.id, direction: 'up' },
+        });
+        if (response.ok && response.data) {
+          applyData(response.data);
         }
-        applyData(response.data);
-      }
+      },
     });
 
-    actions.append(edit, up, down, remove);
+    const down = createActionButton({
+      icon: 'down',
+      label: '下移',
+      disabled: index === sorted.length - 1,
+      onClick: async () => {
+        const response = await sendMessage({
+          type: 'shortcut:move',
+          payload: { id: shortcut.id, direction: 'down' },
+        });
+        if (response.ok && response.data) {
+          applyData(response.data);
+        }
+      },
+    });
+
+    const edit = createActionButton({
+      icon: 'edit',
+      label: isEditing ? '收起编辑' : '编辑',
+      className: isEditing ? 'is-active' : undefined,
+      onClick: () => {
+        if (isEditing) {
+          setShortcutFormState(false);
+          return;
+        }
+        setShortcutFormState(true, shortcut);
+        document.querySelector<HTMLInputElement>('#shortcutTitle')?.focus();
+      },
+    });
+
+    const remove = createActionButton({
+      icon: 'delete',
+      label: '删除',
+      className: 'icon-btn-danger',
+      onClick: async () => {
+        const response = await sendMessage({
+          type: 'shortcut:remove',
+          payload: { id: shortcut.id },
+        });
+        if (response.ok && response.data) {
+          if (editingShortcutId === shortcut.id) {
+            setShortcutFormState(false);
+          }
+          applyData(response.data);
+        }
+      },
+    });
+
+    actions.append(up, down, edit, remove);
     item.append(meta, actions);
     list.appendChild(item);
   }
@@ -339,9 +557,32 @@ function applyData(data: AppData): void {
 
 function setConfigStatus(message: string, isError = false): void {
   const status = document.querySelector<HTMLParagraphElement>('#configStatus');
-  if (status) {
-    status.textContent = message;
-    status.classList.toggle('error', isError);
+  if (!status) {
+    return;
+  }
+
+  if (configStatusTimer !== null) {
+    window.clearTimeout(configStatusTimer);
+    configStatusTimer = null;
+  }
+
+  if (!message) {
+    status.textContent = '';
+    status.classList.remove('error');
+    status.hidden = true;
+    return;
+  }
+
+  status.textContent = message;
+  status.classList.toggle('error', isError);
+  status.hidden = false;
+
+  if (!isError) {
+    configStatusTimer = window.setTimeout(() => {
+      status.textContent = '';
+      status.hidden = true;
+      configStatusTimer = null;
+    }, 3500);
   }
 }
 
@@ -374,8 +615,8 @@ async function importConfig(file: File): Promise<void> {
       return;
     }
 
-    setEngineEdit(null);
-    setShortcutEdit(null);
+    setEngineFormState(false);
+    setShortcutFormState(false);
     document.querySelector<HTMLFormElement>('#engineForm')?.reset();
     document.querySelector<HTMLFormElement>('#shortcutForm')?.reset();
     applyData(response.data);
@@ -428,6 +669,11 @@ function bindInteractions(): void {
 
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') {
+      if (engineFormOpen || shortcutFormOpen) {
+        setEngineFormState(false);
+        setShortcutFormState(false);
+        return;
+      }
       setEngineMenuOpen(false);
       setDrawerOpen(false);
     }
@@ -460,6 +706,16 @@ function bindInteractions(): void {
     });
   });
 
+  const toggleEngineForm = document.querySelector<HTMLButtonElement>('#toggleEngineForm');
+  toggleEngineForm?.addEventListener('click', () => {
+    if (engineFormOpen) {
+      setEngineFormState(false);
+      return;
+    }
+    setEngineFormState(true, null);
+    document.querySelector<HTMLInputElement>('#engineName')?.focus();
+  });
+
   const engineForm = document.querySelector<HTMLFormElement>('#engineForm');
   const engineUrlInput = document.querySelector<HTMLInputElement>('#engineUrl');
   engineUrlInput?.addEventListener('input', () => {
@@ -468,7 +724,7 @@ function bindInteractions(): void {
 
   const cancelEngineEdit = document.querySelector<HTMLButtonElement>('#cancelEngineEdit');
   cancelEngineEdit?.addEventListener('click', () => {
-    setEngineEdit(null);
+    setEngineFormState(false);
     engineForm?.reset();
   });
 
@@ -497,13 +753,23 @@ function bindInteractions(): void {
         })
       : await sendMessage({ type: 'search:add', payload: { name, searchUrl } });
     if (response.ok && response.data) {
-      setEngineEdit(null);
+      setEngineFormState(false);
       applyData(response.data);
       engineForm.reset();
     } else if (editingEngineId) {
       engineUrlInput?.setCustomValidity(response.message ?? '保存搜索引擎失败');
       engineUrlInput?.reportValidity();
     }
+  });
+
+  const toggleShortcutForm = document.querySelector<HTMLButtonElement>('#toggleShortcutForm');
+  toggleShortcutForm?.addEventListener('click', () => {
+    if (shortcutFormOpen) {
+      setShortcutFormState(false);
+      return;
+    }
+    setShortcutFormState(true, null);
+    document.querySelector<HTMLInputElement>('#shortcutTitle')?.focus();
   });
 
   const shortcutForm = document.querySelector<HTMLFormElement>('#shortcutForm');
@@ -514,7 +780,7 @@ function bindInteractions(): void {
 
   const cancelShortcutEdit = document.querySelector<HTMLButtonElement>('#cancelShortcutEdit');
   cancelShortcutEdit?.addEventListener('click', () => {
-    setShortcutEdit(null);
+    setShortcutFormState(false);
     shortcutForm?.reset();
   });
 
@@ -545,7 +811,7 @@ function bindInteractions(): void {
         })
       : await sendMessage({ type: 'shortcut:add', payload: { title, url } });
     if (response.ok && response.data) {
-      setShortcutEdit(null);
+      setShortcutFormState(false);
       applyData(response.data);
       shortcutForm.reset();
     } else if (editingShortcutId) {

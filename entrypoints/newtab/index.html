@@ -10,7 +10,20 @@
   <body>
     <div class="atmosphere" aria-hidden="true"></div>
     <main class="page">
-      <button id="openManageDrawer" class="manage-fab" type="button">管理</button>
+      <button
+        id="openManageDrawer"
+        class="manage-fab"
+        type="button"
+        title="管理"
+        aria-label="打开管理面板"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <line x1="4" y1="7" x2="20" y2="7" />
+          <line x1="4" y1="17" x2="20" y2="17" />
+          <circle cx="9" cy="7" r="2.4" />
+          <circle cx="15" cy="17" r="2.4" />
+        </svg>
+      </button>
 
       <section class="search-card">
         <form id="searchForm" class="search-form">
@@ -23,13 +36,30 @@
               aria-expanded="false"
             >
               <span id="engineLabel">Google</span>
-              <span class="engine-caret" aria-hidden="true"></span>
+              <svg class="engine-caret" viewBox="0 0 24 24" aria-hidden="true">
+                <polyline points="6 9 12 15 18 9" />
+              </svg>
             </button>
             <ul id="engineMenu" class="engine-menu" role="listbox" aria-label="搜索引擎列表"></ul>
           </div>
           <input id="queryInput" type="text" placeholder="输入并搜索" autocomplete="off" />
-          <button id="clearQueryButton" class="clear-query" type="reset" aria-label="清空搜索内容">
-            清空
+          <button
+            id="clearQueryButton"
+            class="clear-query"
+            type="reset"
+            title="清空"
+            aria-label="清空搜索内容"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+          </button>
+          <button class="search-submit" type="submit" title="搜索" aria-label="搜索">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="11" cy="11" r="7" />
+              <line x1="20" y1="20" x2="16.65" y2="16.65" />
+            </svg>
           </button>
         </form>
       </section>
@@ -42,45 +72,185 @@
     <div id="manageDrawerOverlay" class="drawer-overlay" aria-hidden="true"></div>
     <aside id="manageDrawer" class="manage-drawer" aria-hidden="true">
       <header class="drawer-head">
-        <h2>管理中心</h2>
-        <button
-          id="closeManageDrawer"
-          class="drawer-close"
-          type="button"
-          aria-label="关闭管理侧边栏"
+        <div
+          class="drawer-title-icon"
+          role="heading"
+          aria-level="2"
+          title="管理中心"
+          aria-label="管理中心"
         >
-          ✕
-        </button>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <line x1="4" y1="7" x2="20" y2="7" />
+            <line x1="4" y1="17" x2="20" y2="17" />
+            <circle cx="9" cy="7" r="2.4" />
+            <circle cx="15" cy="17" r="2.4" />
+          </svg>
+        </div>
+        <div class="drawer-head-actions">
+          <button
+            id="exportConfig"
+            class="icon-btn"
+            type="button"
+            title="导出配置"
+            aria-label="导出配置"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+              <polyline points="7 10 12 15 17 10" />
+              <line x1="12" y1="15" x2="12" y2="3" />
+            </svg>
+          </button>
+          <button
+            id="importConfig"
+            class="icon-btn"
+            type="button"
+            title="导入配置"
+            aria-label="导入配置"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+              <polyline points="17 8 12 3 7 8" />
+              <line x1="12" y1="3" x2="12" y2="15" />
+            </svg>
+          </button>
+          <input id="importConfigFile" type="file" accept="application/json,.json" hidden />
+          <button
+            id="closeManageDrawer"
+            class="icon-btn drawer-close"
+            type="button"
+            title="关闭"
+            aria-label="关闭管理侧边栏"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+          </button>
+        </div>
       </header>
 
-      <section class="drawer-section config-section">
-        <h3>配置</h3>
-        <div class="config-actions">
-          <button id="exportConfig" type="button">导出配置</button>
-          <button id="importConfig" class="secondary" type="button">导入配置</button>
-          <input id="importConfigFile" type="file" accept="application/json,.json" hidden />
-        </div>
-        <p id="configStatus" class="config-status" role="status" aria-live="polite"></p>
-      </section>
+      <p id="configStatus" class="config-status" role="status" aria-live="polite" hidden></p>
 
       <section class="drawer-section">
-        <h3>搜索引擎</h3>
-        <form id="engineForm" class="drawer-form">
+        <div class="drawer-section-head">
+          <div
+            class="section-pill"
+            role="heading"
+            aria-level="3"
+            title="搜索引擎"
+            aria-label="搜索引擎"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="11" cy="11" r="7" />
+              <line x1="20" y1="20" x2="16.65" y2="16.65" />
+            </svg>
+            <span id="engineCount" class="section-count">0</span>
+          </div>
+          <button
+            id="toggleEngineForm"
+            class="icon-btn icon-btn-sm icon-btn-primary icon-btn-add"
+            type="button"
+            title="添加搜索引擎"
+            aria-label="添加搜索引擎"
+            aria-expanded="false"
+            aria-controls="engineForm"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <line x1="12" y1="5" x2="12" y2="19" />
+              <line x1="5" y1="12" x2="19" y2="12" />
+            </svg>
+          </button>
+        </div>
+        <form id="engineForm" class="drawer-form" hidden>
           <input id="engineName" placeholder="名称，如 Google" required />
           <input id="engineUrl" placeholder="搜索 URL，包含 {query}" required />
-          <button type="submit">添加引擎</button>
-          <button id="cancelEngineEdit" class="secondary" type="button" hidden>取消编辑</button>
+          <div class="drawer-form-actions">
+            <button
+              id="cancelEngineEdit"
+              class="icon-btn icon-btn-sm"
+              type="button"
+              title="取消"
+              aria-label="取消"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <line x1="18" y1="6" x2="6" y2="18" />
+                <line x1="6" y1="6" x2="18" y2="18" />
+              </svg>
+            </button>
+            <button
+              class="icon-btn icon-btn-sm icon-btn-primary"
+              type="submit"
+              title="添加"
+              aria-label="添加"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <polyline points="20 6 9 17 4 12" />
+              </svg>
+            </button>
+          </div>
         </form>
         <ul id="engineList" class="drawer-list"></ul>
       </section>
 
       <section class="drawer-section">
-        <h3>快捷方式</h3>
-        <form id="shortcutForm" class="drawer-form">
+        <div class="drawer-section-head">
+          <div
+            class="section-pill"
+            role="heading"
+            aria-level="3"
+            title="快捷方式"
+            aria-label="快捷方式"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="3" y="3" width="7" height="7" rx="1.5" />
+              <rect x="14" y="3" width="7" height="7" rx="1.5" />
+              <rect x="3" y="14" width="7" height="7" rx="1.5" />
+              <rect x="14" y="14" width="7" height="7" rx="1.5" />
+            </svg>
+            <span id="shortcutCount" class="section-count">0</span>
+          </div>
+          <button
+            id="toggleShortcutForm"
+            class="icon-btn icon-btn-sm icon-btn-primary icon-btn-add"
+            type="button"
+            title="添加快捷方式"
+            aria-label="添加快捷方式"
+            aria-expanded="false"
+            aria-controls="shortcutForm"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <line x1="12" y1="5" x2="12" y2="19" />
+              <line x1="5" y1="12" x2="19" y2="12" />
+            </svg>
+          </button>
+        </div>
+        <form id="shortcutForm" class="drawer-form" hidden>
           <input id="shortcutTitle" placeholder="标题，如 Outlook" required />
-          <input id="shortcutUrl" placeholder="github.com" required />
-          <button type="submit">添加快捷方式</button>
-          <button id="cancelShortcutEdit" class="secondary" type="button" hidden>取消编辑</button>
+          <input id="shortcutUrl" placeholder="网址，如 github.com" required />
+          <div class="drawer-form-actions">
+            <button
+              id="cancelShortcutEdit"
+              class="icon-btn icon-btn-sm"
+              type="button"
+              title="取消"
+              aria-label="取消"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <line x1="18" y1="6" x2="6" y2="18" />
+                <line x1="6" y1="6" x2="18" y2="18" />
+              </svg>
+            </button>
+            <button
+              class="icon-btn icon-btn-sm icon-btn-primary"
+              type="submit"
+              title="添加"
+              aria-label="添加"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <polyline points="20 6 9 17 4 12" />
+              </svg>
+            </button>
+          </div>
         </form>
         <ul id="shortcutList" class="drawer-list"></ul>
       </section>
