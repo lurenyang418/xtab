@@ -1,16 +1,24 @@
-import type { AppData } from './types';
+import type { AppData, UserSettings } from './types';
 
 export type RequestMessage =
   | { type: 'data:get' }
   | { type: 'data:import'; payload: unknown }
-  | { type: 'search:add'; payload: { name: string; searchUrl: string } }
-  | { type: 'search:update'; payload: { id: string; name: string; searchUrl: string } }
+  | { type: 'settings:update'; payload: Partial<UserSettings> }
+  | { type: 'search:add'; payload: { name: string; searchUrl: string; keyword?: string } }
+  | {
+      type: 'search:update';
+      payload: { id: string; name: string; searchUrl: string; keyword?: string };
+    }
   | { type: 'search:remove'; payload: { id: string } }
   | { type: 'search:setDefault'; payload: { id: string } }
-  | { type: 'shortcut:add'; payload: { title: string; url: string } }
-  | { type: 'shortcut:update'; payload: { id: string; title: string; url: string } }
+  | { type: 'shortcut:add'; payload: { title: string; url: string; icon?: string; tone?: number } }
+  | {
+      type: 'shortcut:update';
+      payload: { id: string; title: string; url: string; icon?: string; tone?: number };
+    }
   | { type: 'shortcut:remove'; payload: { id: string } }
-  | { type: 'shortcut:move'; payload: { id: string; direction: 'up' | 'down' } };
+  | { type: 'shortcut:move'; payload: { id: string; direction: 'up' | 'down' } }
+  | { type: 'shortcut:reorder'; payload: { orderedIds: string[] } };
 
 export interface ResponseMessage {
   ok: boolean;

@@ -1,10 +1,12 @@
 import {
   DEFAULT_DATA,
+  SHORTCUT_TONE_COUNT,
   STORAGE_KEY,
   type AppData,
   type SearchEngine,
   type Shortcut,
   type ThemeMode,
+  type UserSettings,
 } from './types';
 
 const storage = browser.storage.local;
@@ -61,6 +63,32 @@ function isValidOrder(value: number): boolean {
   return Number.isInteger(value) && value >= 0;
 }
 
+function normalizeKeyword(value: unknown): string | undefined {
+  if (typeof value !== 'string') {
+    return undefined;
+  }
+  const cleaned = value.trim().toLowerCase().replace(/\s+/g, '');
+  return cleaned ? cleaned.slice(0, 12) : undefined;
+}
+
+function normalizeIcon(value: unknown): string | undefined {
+  if (typeof value !== 'string') {
+    return undefined;
+  }
+  const cleaned = value.trim();
+  if (!cleaned) {
+    return undefined;
+  }
+  return Array.from(cleaned).slice(0, 2).join('');
+}
+
+function normalizeTone(value: unknown): number | undefined {
+  if (typeof value !== 'number' || !Number.isInteger(value)) {
+    return undefined;
+  }
+  return value >= 0 && value < SHORTCUT_TONE_COUNT ? value : undefined;
+}
+
 function parseImportedData(input: unknown): Partial<AppData> {
   if (!isRecord(input)) {
     throw new Error('配置文件格式无效');
@@ -98,10 +126,15 @@ function parseImportedData(input: unknown): Partial<AppData> {
     if (!isValidOrder(engine.order)) {
       throw new Error('配置文件中的搜索引擎排序无效');
     }
+    if (engine.keyword !== undefined && typeof engine.keyword !== 'string') {
+      throw new Error('配置文件中的搜索引擎简写无效');
+    }
+    const keyword = normalizeKeyword(engine.keyword);
     return {
       id: engine.id,
       name: engine.name,
       searchUrl: engine.searchUrl,
+      ...(keyword ? { keyword } : {}),
       isDefault: engine.isDefault,
       order: engine.order,
     };
@@ -123,10 +156,20 @@ function parseImportedData(input: unknown): Partial<AppData> {
     if (!isValidOrder(shortcut.order)) {
       throw new Error('配置文件中的快捷方式排序无效');
     }
+    if (shortcut.icon !== undefined && typeof shortcut.icon !== 'string') {
+      throw new Error('配置文件中的快捷方式图标无效');
+    }
+    if (shortcut.tone !== undefined && normalizeTone(shortcut.tone) === undefined) {
+      throw new Error('配置文件中的快捷方式配色无效');
+    }
+    const icon = normalizeIcon(shortcut.icon);
+    const tone = normalizeTone(shortcut.tone);
     return {
       id: shortcut.id,
       title: shortcut.title,
       url: shortcut.url,
+      ...(icon ? { icon } : {}),
+      ...(tone !== undefined ? { tone } : {}),
       order: shortcut.order,
     };
   });
@@ -149,11 +192,21 @@ function parseImportedData(input: unknown): Partial<AppData> {
     throw new Error('配置文件中的主题设置无效');
   }
 
+  if (
+    settings.openShortcutsInNewTab !== undefined &&
+    typeof settings.openShortcutsInNewTab !== 'boolean'
+  ) {
+    throw new Error('配置文件中的快捷方式打开方式无效');
+  }
+
   return {
     schemaVersion: DEFAULT_DATA.schemaVersion,
     searchEngines: importedEngines,
     shortcuts: importedShortcuts,
-    settings: { theme: settings.theme },
+    settings: {
+      theme: settings.theme,
+      openShortcutsInNewTab: settings.openShortcutsInNewTab ?? false,
+    },
   };
 }
 
@@ -187,16 +240,38 @@ export async function updateData(mutator: (current: AppData) => AppData): Promis
   return next;
 }
 
+export async function updateSettings(patch: Partial<UserSettings>): Promise<AppData> {
+  return updateData((current) => {
+    const nextSettings: UserSettings = { ...current.settings };
+    if (patch.theme !== undefined) {
+      if (!isThemeMode(patch.theme)) {
+        throw new Error('主题设置无效');
+      }
+      nextSettings.theme = patch.theme;
+    }
+    if (patch.openShortcutsInNewTab !== undefined) {
+      nextSettings.openShortcutsInNewTab = Boolean(patch.openShortcutsInNewTab);
+    }
+
+    return {
+      ...current,
+      settings: nextSettings,
+    };
+  });
+}
+
 export async function addSearchEngine(
   payload: Omit<SearchEngine, 'id' | 'order' | 'isDefault'>,
 ): Promise<AppData> {
   return updateData((current) => {
     const id = `engine-${crypto.randomUUID()}`;
     const order = current.searchEngines.length;
+    const keyword = normalizeKeyword(payload.keyword);
     const item: SearchEngine = {
       id,
       name: payload.name,
       searchUrl: payload.searchUrl,
+      ...(keyword ? { keyword } : {}),
       order,
       isDefault: false,
     };
@@ -209,20 +284,32 @@ export async function addSearchEngine(
 }
 
 export async function updateSearchEngine(
-  payload: Pick<SearchEngine, 'id' | 'name' | 'searchUrl'>,
+  payload: Pick<SearchEngine, 'id' | 'name' | 'searchUrl' | 'keyword'>,
 ): Promise<AppData> {
   return updateData((current) => {
     if (!current.searchEngines.some((engine) => engine.id === payload.id)) {
       throw new Error('搜索引擎不存在');
     }
 
+    const keyword = normalizeKeyword(payload.keyword);
     return {
       ...current,
-      searchEngines: current.searchEngines.map((engine) =>
-        engine.id === payload.id
-          ? { ...engine, name: payload.name, searchUrl: payload.searchUrl }
-          : engine,
-      ),
+      searchEngines: current.searchEngines.map((engine) => {
+        if (engine.id !== payload.id) {
+          return engine;
+        }
+        const next: SearchEngine = {
+          id: engine.id,
+          name: payload.name,
+          searchUrl: payload.searchUrl,
+          isDefault: engine.isDefault,
+          order: engine.order,
+        };
+        if (keyword) {
+          next.keyword = keyword;
+        }
+        return next;
+      }),
     };
   });
 }
@@ -256,10 +343,14 @@ export async function setDefaultSearchEngine(id: string): Promise<AppData> {
 
 export async function addShortcut(payload: Omit<Shortcut, 'id' | 'order'>): Promise<AppData> {
   return updateData((current) => {
+    const icon = normalizeIcon(payload.icon);
+    const tone = normalizeTone(payload.tone);
     const item: Shortcut = {
       id: `shortcut-${crypto.randomUUID()}`,
       title: payload.title,
       url: payload.url,
+      ...(icon ? { icon } : {}),
+      ...(tone !== undefined ? { tone } : {}),
       order: current.shortcuts.length,
     };
 
@@ -271,18 +362,35 @@ export async function addShortcut(payload: Omit<Shortcut, 'id' | 'order'>): Prom
 }
 
 export async function updateShortcut(
-  payload: Pick<Shortcut, 'id' | 'title' | 'url'>,
+  payload: Pick<Shortcut, 'id' | 'title' | 'url' | 'icon' | 'tone'>,
 ): Promise<AppData> {
   return updateData((current) => {
     if (!current.shortcuts.some((item) => item.id === payload.id)) {
       throw new Error('快捷方式不存在');
     }
 
+    const icon = normalizeIcon(payload.icon);
+    const tone = normalizeTone(payload.tone);
     return {
       ...current,
-      shortcuts: current.shortcuts.map((item) =>
-        item.id === payload.id ? { ...item, title: payload.title, url: payload.url } : item,
-      ),
+      shortcuts: current.shortcuts.map((item) => {
+        if (item.id !== payload.id) {
+          return item;
+        }
+        const next: Shortcut = {
+          id: item.id,
+          title: payload.title,
+          url: payload.url,
+          order: item.order,
+        };
+        if (icon) {
+          next.icon = icon;
+        }
+        if (tone !== undefined) {
+          next.tone = tone;
+        }
+        return next;
+      }),
     };
   });
 }
@@ -315,6 +423,34 @@ export async function moveShortcut(id: string, direction: 'up' | 'down'): Promis
     return {
       ...current,
       shortcuts: swapped.map((item, order) => ({ ...item, order })),
+    };
+  });
+}
+
+export async function reorderShortcuts(orderedIds: string[]): Promise<AppData> {
+  return updateData((current) => {
+    const sorted = sortByOrder(current.shortcuts);
+    const byId = new Map(sorted.map((item) => [item.id, item]));
+    const reordered: Shortcut[] = [];
+    const seen = new Set<string>();
+
+    for (const id of orderedIds) {
+      const found = byId.get(id);
+      if (found && !seen.has(id)) {
+        reordered.push(found);
+        seen.add(id);
+      }
+    }
+
+    for (const item of sorted) {
+      if (!seen.has(item.id)) {
+        reordered.push(item);
+      }
+    }
+
+    return {
+      ...current,
+      shortcuts: reordered.map((item, order) => ({ ...item, order })),
     };
   });
 }

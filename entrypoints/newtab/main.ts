@@ -1,18 +1,40 @@
 import { sendMessage } from '../../lib/api';
-import type { AppData, SearchEngine, Shortcut } from '../../lib/types';
+import {
+  SHORTCUT_TONE_COUNT,
+  type AppData,
+  type SearchEngine,
+  type Shortcut,
+  type ThemeMode,
+} from '../../lib/types';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
+const THEME_CACHE_KEY = 'pintab:resolved-theme';
+const TONE_LABELS = ['蓝色', '青色', '紫色', '琥珀', '玫红', '翠绿', '天蓝', '珊瑚'] as const;
 
-type IconKind = 'star' | 'edit' | 'delete' | 'up' | 'down' | 'plus' | 'check';
+type IconKind =
+  | 'star'
+  | 'edit'
+  | 'delete'
+  | 'up'
+  | 'down'
+  | 'plus'
+  | 'check'
+  | 'grip'
+  | 'theme-auto'
+  | 'theme-light'
+  | 'theme-dark';
 
-const SHORTCUT_TONE_COUNT = 8;
+const systemLightQuery = window.matchMedia('(prefers-color-scheme: light)');
 
 let currentData: AppData | null = null;
 let selectedEngineId = '';
 let editingEngineId = '';
 let editingShortcutId = '';
+let selectedShortcutTone: number | undefined;
 let engineFormOpen = false;
 let shortcutFormOpen = false;
+let contextShortcutId = '';
+let draggingShortcutId = '';
 let configStatusTimer: number | null = null;
 
 function sortEngines(list: SearchEngine[]): SearchEngine[] {
@@ -76,6 +98,42 @@ function createIconSvg(kind: IconKind): SVGSVGElement {
     case 'check':
       svg.appendChild(createSvgElement('polyline', { points: '20 6 9 17 4 12' }));
       break;
+    case 'grip':
+      svg.append(
+        createSvgElement('circle', { cx: '9', cy: '6', r: '1.5' }),
+        createSvgElement('circle', { cx: '15', cy: '6', r: '1.5' }),
+        createSvgElement('circle', { cx: '9', cy: '12', r: '1.5' }),
+        createSvgElement('circle', { cx: '15', cy: '12', r: '1.5' }),
+        createSvgElement('circle', { cx: '9', cy: '18', r: '1.5' }),
+        createSvgElement('circle', { cx: '15', cy: '18', r: '1.5' }),
+      );
+      break;
+    case 'theme-auto':
+      svg.append(
+        createSvgElement('circle', { cx: '12', cy: '12', r: '8' }),
+        createSvgElement('path', { d: 'M12 4a8 8 0 0 1 0 16Z', fill: 'currentColor' }),
+      );
+      break;
+    case 'theme-light':
+      svg.append(
+        createSvgElement('circle', { cx: '12', cy: '12', r: '4' }),
+        createSvgElement('line', { x1: '12', y1: '2', x2: '12', y2: '4.5' }),
+        createSvgElement('line', { x1: '12', y1: '19.5', x2: '12', y2: '22' }),
+        createSvgElement('line', { x1: '4.93', y1: '4.93', x2: '6.7', y2: '6.7' }),
+        createSvgElement('line', { x1: '17.3', y1: '17.3', x2: '19.07', y2: '19.07' }),
+        createSvgElement('line', { x1: '2', y1: '12', x2: '4.5', y2: '12' }),
+        createSvgElement('line', { x1: '19.5', y1: '12', x2: '22', y2: '12' }),
+        createSvgElement('line', { x1: '4.93', y1: '19.07', x2: '6.7', y2: '17.3' }),
+        createSvgElement('line', { x1: '17.3', y1: '6.7', x2: '19.07', y2: '4.93' }),
+      );
+      break;
+    case 'theme-dark':
+      svg.appendChild(
+        createSvgElement('path', {
+          d: 'M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11Z',
+        }),
+      );
+      break;
   }
 
   return svg;
@@ -111,7 +169,111 @@ function normalizeHttpUrl(value: string): string | null {
   }
 }
 
+function resolveTheme(mode: ThemeMode): 'light' | 'dark' {
+  if (mode === 'auto') {
+    return systemLightQuery.matches ? 'light' : 'dark';
+  }
+  return mode;
+}
+
+function applyTheme(mode: ThemeMode): void {
+  const resolved = resolveTheme(mode);
+  document.documentElement.dataset.theme = resolved;
+  try {
+    window.localStorage.setItem(THEME_CACHE_KEY, resolved);
+  } catch {
+    // Ignore storage errors in restricted contexts.
+  }
+  renderThemeButton(mode);
+}
+
+function applyCachedTheme(): void {
+  try {
+    const cached = window.localStorage.getItem(THEME_CACHE_KEY);
+    if (cached === 'light' || cached === 'dark') {
+      document.documentElement.dataset.theme = cached;
+      return;
+    }
+  } catch {
+    // Ignore storage errors in restricted contexts.
+  }
+  document.documentElement.dataset.theme = resolveTheme('auto');
+}
+
+function renderThemeButton(mode: ThemeMode): void {
+  const button = document.querySelector<HTMLButtonElement>('#themeToggle');
+  if (!button) {
+    return;
+  }
+
+  const labelMap: Record<ThemeMode, string> = {
+    auto: '主题：跟随系统（点击切换）',
+    light: '主题：浅色（点击切换）',
+    dark: '主题：深色（点击切换）',
+  };
+  const iconMap: Record<ThemeMode, IconKind> = {
+    auto: 'theme-auto',
+    light: 'theme-light',
+    dark: 'theme-dark',
+  };
+
+  button.title = labelMap[mode];
+  button.setAttribute('aria-label', labelMap[mode]);
+  button.replaceChildren(createIconSvg(iconMap[mode]));
+}
+
+function renderNewTabButton(enabled: boolean): void {
+  const button = document.querySelector<HTMLButtonElement>('#toggleNewTab');
+  if (!button) {
+    return;
+  }
+
+  const label = enabled ? '新标签页打开快捷方式：开' : '新标签页打开快捷方式：关';
+  button.setAttribute('aria-pressed', enabled ? 'true' : 'false');
+  button.title = label;
+  button.setAttribute('aria-label', label);
+}
+
+function nextThemeMode(current: ThemeMode): ThemeMode {
+  if (current === 'auto') {
+    return 'light';
+  }
+  if (current === 'light') {
+    return 'dark';
+  }
+  return 'auto';
+}
+
+function closeContextMenu(): void {
+  contextShortcutId = '';
+  const menu = document.querySelector<HTMLDivElement>('#shortcutContextMenu');
+  if (menu) {
+    menu.hidden = true;
+  }
+}
+
+function openContextMenu(shortcut: Shortcut, x: number, y: number): void {
+  const menu = document.querySelector<HTMLDivElement>('#shortcutContextMenu');
+  if (!menu) {
+    return;
+  }
+
+  contextShortcutId = shortcut.id;
+  menu.hidden = false;
+
+  const rect = menu.getBoundingClientRect();
+  const maxX = Math.max(8, window.innerWidth - rect.width - 8);
+  const maxY = Math.max(8, window.innerHeight - rect.height - 8);
+  menu.style.left = `${Math.min(x, maxX)}px`;
+  menu.style.top = `${Math.min(y, maxY)}px`;
+}
+
+function isDrawerOpen(): boolean {
+  return document.body.classList.contains('drawer-open');
+}
+
 function setDrawerOpen(open: boolean): void {
+  closeContextMenu();
   document.body.classList.toggle('drawer-open', open);
   const drawer = document.querySelector<HTMLElement>('#manageDrawer');
   const overlay = document.querySelector<HTMLElement>('#manageDrawerOverlay');
@@ -131,6 +293,45 @@ function setEngineMenuOpen(open: boolean): void {
   toggle?.setAttribute('aria-expanded', open ? 'true' : 'false');
 }
 
+function renderTonePicker(): void {
+  const picker = document.querySelector<HTMLDivElement>('#shortcutTonePicker');
+  if (!picker) {
+    return;
+  }
+
+  picker.innerHTML = '';
+
+  const autoButton = document.createElement('button');
+  autoButton.type = 'button';
+  autoButton.className = `tone-swatch tone-swatch-auto${selectedShortcutTone === undefined ? ' is-selected' : ''}`;
+  autoButton.title = '自动配色';
+  autoButton.setAttribute('aria-label', '自动配色');
+  autoButton.setAttribute('role', 'radio');
+  autoButton.setAttribute('aria-checked', selectedShortcutTone === undefined ? 'true' : 'false');
+  autoButton.addEventListener('click', () => {
+    selectedShortcutTone = undefined;
+    renderTonePicker();
+  });
+  picker.appendChild(autoButton);
+
+  for (let tone = 0; tone < SHORTCUT_TONE_COUNT; tone += 1) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = `tone-swatch${selectedShortcutTone === tone ? ' is-selected' : ''}`;
+    button.dataset.tone = String(tone);
+    const label = TONE_LABELS[tone] ?? `配色 ${tone + 1}`;
+    button.title = label;
+    button.setAttribute('aria-label', label);
+    button.setAttribute('role', 'radio');
+    button.setAttribute('aria-checked', selectedShortcutTone === tone ? 'true' : 'false');
+    button.addEventListener('click', () => {
+      selectedShortcutTone = tone;
+      renderTonePicker();
+    });
+    picker.appendChild(button);
+  }
+}
+
 function setEngineFormState(open: boolean, engine: SearchEngine | null = null): void {
   if (open && shortcutFormOpen) {
     setShortcutFormState(false);
@@ -139,6 +340,7 @@ function setEngineFormState(open: boolean, engine: SearchEngine | null = null): 
   editingEngineId = open ? (engine?.id ?? '') : '';
 
   const nameInput = document.querySelector<HTMLInputElement>('#engineName');
+  const keywordInput = document.querySelector<HTMLInputElement>('#engineKeyword');
   const urlInput = document.querySelector<HTMLInputElement>('#engineUrl');
   const form = document.querySelector<HTMLFormElement>('#engineForm');
   const toggle = document.querySelector<HTMLButtonElement>('#toggleEngineForm');
@@ -160,6 +362,9 @@ function setEngineFormState(open: boolean, engine: SearchEngine | null = null): 
   if (nameInput) {
     nameInput.value = open ? (engine?.name ?? '') : '';
   }
+  if (keywordInput) {
+    keywordInput.value = open ? (engine?.keyword ?? '') : '';
+  }
   if (urlInput) {
     urlInput.setCustomValidity('');
     urlInput.value = open ? (engine?.searchUrl ?? '') : '';
@@ -180,7 +385,9 @@ function setShortcutFormState(open: boolean, shortcut: Shortcut | null = null): 
   }
   shortcutFormOpen = open;
   editingShortcutId = open ? (shortcut?.id ?? '') : '';
+  selectedShortcutTone = open ? shortcut?.tone : undefined;
 
+  const iconInput = document.querySelector<HTMLInputElement>('#shortcutIcon');
   const titleInput = document.querySelector<HTMLInputElement>('#shortcutTitle');
   const urlInput = document.querySelector<HTMLInputElement>('#shortcutUrl');
   const form = document.querySelector<HTMLFormElement>('#shortcutForm');
@@ -200,6 +407,9 @@ function setShortcutFormState(open: boolean, shortcut: Shortcut | null = null): 
     toggle.title = label;
     toggle.setAttribute('aria-label', label);
   }
+  if (iconInput) {
+    iconInput.value = open ? (shortcut?.icon ?? '') : '';
+  }
   if (titleInput) {
     titleInput.value = open ? (shortcut?.title ?? '') : '';
   }
@@ -212,6 +422,7 @@ function setShortcutFormState(open: boolean, shortcut: Shortcut | null = null): 
     submit.title = submitLabel;
     submit.setAttribute('aria-label', submitLabel);
   }
+  renderTonePicker();
   if (currentData) {
     renderShortcutList(currentData.shortcuts);
   }
@@ -225,6 +436,32 @@ function getActiveEngine(data: AppData): SearchEngine | undefined {
   );
 }
 
+function cycleActiveEngine(step: 1 | -1): void {
+  if (!currentData || currentData.searchEngines.length <= 1) {
+    return;
+  }
+
+  const engines = sortEngines(currentData.searchEngines);
+  const currentIndex = engines.findIndex((engine) => engine.id === selectedEngineId);
+  const baseIndex = currentIndex >= 0 ? currentIndex : 0;
+  const nextIndex = (baseIndex + step + engines.length) % engines.length;
+  const nextEngine = engines[nextIndex];
+  if (nextEngine) {
+    selectedEngineId = nextEngine.id;
+    renderEngineSelect(currentData);
+  }
+}
+
+function findEngineByKeyword(data: AppData, token: string): SearchEngine | undefined {
+  const normalized = token.trim().toLowerCase();
+  if (!normalized) {
+    return undefined;
+  }
+  return sortEngines(data.searchEngines).find(
+    (engine) => engine.keyword?.toLowerCase() === normalized,
+  );
+}
+
 function getShortcutToneIndex(seed: string): number {
   let hash = 0;
   for (const ch of seed) {
@@ -235,6 +472,51 @@ function getShortcutToneIndex(seed: string): number {
 
 function getShortcutMonogram(title: string): string {
   return Array.from(title.trim()).slice(0, 2).join('').toUpperCase();
+}
+
+function isEmojiLike(value: string): boolean {
+  return /\p{Extended_Pictographic}/u.test(value);
+}
+
+function openShortcutUrl(url: string, forceNewTab = false): void {
+  const openInNewTab = forceNewTab || Boolean(currentData?.settings.openShortcutsInNewTab);
+  if (openInNewTab) {
+    window.open(url, '_blank', 'noopener,noreferrer');
+    return;
+  }
+  window.location.href = url;
+}
+
+async function reorderShortcutsByDrop(
+  sourceId: string,
+  targetId: string,
+  insertAfter: boolean,
+): Promise<void> {
+  if (!currentData || !sourceId || !targetId || sourceId === targetId) {
+    return;
+  }
+
+  const sortedIds = sortShortcuts(currentData.shortcuts).map((item) => item.id);
+  const withoutSource = sortedIds.filter((id) => id !== sourceId);
+  const targetIndex = withoutSource.indexOf(targetId);
+  if (targetIndex < 0) {
+    return;
+  }
+
+  const insertIndex = insertAfter ? targetIndex + 1 : targetIndex;
+  withoutSource.splice(insertIndex, 0, sourceId);
+
+  if (withoutSource.every((id, index) => id === sortedIds[index])) {
+    return;
+  }
+
+  const response = await sendMessage({
+    type: 'shortcut:reorder',
+    payload: { orderedIds: withoutSource },
+  });
+  if (response.ok && response.data) {
+    applyData(response.data);
+  }
 }
 
 function renderMainShortcuts(shortcuts: Shortcut[]): void {
@@ -261,20 +543,75 @@ function renderMainShortcuts(shortcuts: Shortcut[]): void {
     return;
   }
 
-  for (const item of sortShortcuts(shortcuts)) {
+  const openInNewTab = Boolean(currentData?.settings.openShortcutsInNewTab);
+
+  for (const [index, item] of sortShortcuts(shortcuts).entries()) {
     const anchor = document.createElement('a');
     anchor.className = 'shortcut-item';
     anchor.href = item.url;
-    anchor.title = item.title;
+    anchor.title = index < 9 ? `${item.title} (Alt+${index + 1})` : item.title;
+    anchor.draggable = true;
+    if (openInNewTab) {
+      anchor.target = '_blank';
+      anchor.rel = 'noopener noreferrer';
+    }
 
     const badge = document.createElement('span');
-    badge.className = 'badge';
-    badge.dataset.tone = String(getShortcutToneIndex(`${item.title}|${item.url}`));
-    badge.textContent = getShortcutMonogram(item.title);
+    const displayIcon = item.icon?.trim() || getShortcutMonogram(item.title);
+    const tone = item.tone ?? getShortcutToneIndex(`${item.title}|${item.url}`);
+    badge.className = `badge${isEmojiLike(displayIcon) ? ' is-emoji' : ''}`;
+    badge.dataset.tone = String(tone);
+    badge.textContent = displayIcon;
 
     const label = document.createElement('span');
     label.className = 'label';
     label.textContent = item.title;
+
+    anchor.addEventListener('contextmenu', (event) => {
+      event.preventDefault();
+      openContextMenu(item, event.clientX, event.clientY);
+    });
+
+    anchor.addEventListener('dragstart', (event) => {
+      draggingShortcutId = item.id;
+      anchor.classList.add('is-dragging');
+      event.dataTransfer?.setData('text/plain', item.id);
+      if (event.dataTransfer) {
+        event.dataTransfer.effectAllowed = 'move';
+      }
+    });
+
+    anchor.addEventListener('dragover', (event) => {
+      if (!draggingShortcutId || draggingShortcutId === item.id) {
+        return;
+      }
+      event.preventDefault();
+      anchor.classList.add('is-drag-over');
+    });
+
+    anchor.addEventListener('dragleave', () => {
+      anchor.classList.remove('is-drag-over');
+    });
+
+    anchor.addEventListener('drop', (event) => {
+      event.preventDefault();
+      anchor.classList.remove('is-drag-over');
+      if (!draggingShortcutId || draggingShortcutId === item.id || !currentData) {
+        return;
+      }
+      const sorted = sortShortcuts(currentData.shortcuts);
+      const sourceIndex = sorted.findIndex((entry) => entry.id === draggingShortcutId);
+      const targetIndex = sorted.findIndex((entry) => entry.id === item.id);
+      void reorderShortcutsByDrop(draggingShortcutId, item.id, sourceIndex < targetIndex);
+    });
+
+    anchor.addEventListener('dragend', () => {
+      draggingShortcutId = '';
+      anchor.classList.remove('is-dragging');
+      for (const el of grid.querySelectorAll('.is-drag-over')) {
+        el.classList.remove('is-drag-over');
+      }
+    });
 
     anchor.append(badge, label);
     grid.appendChild(anchor);
@@ -308,15 +645,24 @@ function renderEngineSelect(data: AppData): void {
     check.appendChild(createIconSvg('check'));
 
     const text = document.createElement('span');
+    text.className = 'engine-option-name';
     text.textContent = engine.name;
 
     option.append(check, text);
+    if (engine.keyword) {
+      const kbd = document.createElement('span');
+      kbd.className = 'engine-option-kbd';
+      kbd.textContent = engine.keyword;
+      option.appendChild(kbd);
+    }
+
     option.addEventListener('click', () => {
       selectedEngineId = engine.id;
       if (currentData) {
         renderEngineSelect(currentData);
       }
       setEngineMenuOpen(false);
+      document.querySelector<HTMLInputElement>('#queryInput')?.focus();
     });
 
     item.appendChild(option);
@@ -374,13 +720,26 @@ function renderEngineList(engines: SearchEngine[]): void {
     item.className = `drawer-item${isEditing ? ' is-editing' : ''}`;
 
     const meta = document.createElement('main');
+    const titleRow = document.createElement('div');
+    titleRow.className = 'drawer-item-title-row';
+
     const title = document.createElement('strong');
     title.textContent = engine.name;
     title.title = engine.name;
+    titleRow.appendChild(title);
+
+    if (engine.keyword) {
+      const kbd = document.createElement('span');
+      kbd.className = 'drawer-item-kbd';
+      kbd.textContent = engine.keyword;
+      kbd.title = `搜索简写：${engine.keyword}`;
+      titleRow.appendChild(kbd);
+    }
+
     const desc = document.createElement('small');
     desc.textContent = engine.searchUrl;
     desc.title = engine.searchUrl;
-    meta.append(title, desc);
+    meta.append(titleRow, desc);
 
     const actions = document.createElement('div');
     actions.className = 'drawer-actions';
@@ -439,6 +798,12 @@ function renderEngineList(engines: SearchEngine[]): void {
   }
 }
 
+function clearDrawerDragIndicators(list: HTMLElement): void {
+  for (const el of list.querySelectorAll('.is-drag-over-before, .is-drag-over-after')) {
+    el.classList.remove('is-drag-over-before', 'is-drag-over-after');
+  }
+}
+
 function renderShortcutList(shortcuts: Shortcut[]): void {
   const list = document.querySelector<HTMLUListElement>('#shortcutList');
   const count = document.querySelector<HTMLSpanElement>('#shortcutCount');
@@ -466,15 +831,34 @@ function renderShortcutList(shortcuts: Shortcut[]): void {
     const isEditing = shortcutFormOpen && editingShortcutId === shortcut.id;
     const item = document.createElement('li');
     item.className = `drawer-item${isEditing ? ' is-editing' : ''}`;
+    item.draggable = true;
+
+    const handle = document.createElement('span');
+    handle.className = 'drag-handle';
+    handle.title = '拖拽排序';
+    handle.setAttribute('aria-hidden', 'true');
+    handle.appendChild(createIconSvg('grip'));
 
     const meta = document.createElement('main');
+    const titleRow = document.createElement('div');
+    titleRow.className = 'drawer-item-title-row';
+
+    if (shortcut.icon) {
+      const iconSpan = document.createElement('span');
+      iconSpan.className = 'drawer-item-badge';
+      iconSpan.textContent = shortcut.icon;
+      titleRow.appendChild(iconSpan);
+    }
+
     const title = document.createElement('strong');
     title.textContent = shortcut.title;
     title.title = shortcut.title;
+    titleRow.appendChild(title);
+
     const desc = document.createElement('small');
     desc.textContent = shortcut.url;
     desc.title = shortcut.url;
-    meta.append(title, desc);
+    meta.append(titleRow, desc);
 
     const actions = document.createElement('div');
     actions.className = 'drawer-actions';
@@ -541,14 +925,61 @@ function renderShortcutList(shortcuts: Shortcut[]): void {
       },
     });
 
+    item.addEventListener('dragstart', (event) => {
+      if ((event.target as HTMLElement | null)?.closest('.drawer-actions')) {
+        event.preventDefault();
+        return;
+      }
+      draggingShortcutId = shortcut.id;
+      item.classList.add('is-dragging');
+      event.dataTransfer?.setData('text/plain', shortcut.id);
+      if (event.dataTransfer) {
+        event.dataTransfer.effectAllowed = 'move';
+      }
+    });
+
+    item.addEventListener('dragover', (event) => {
+      if (!draggingShortcutId || draggingShortcutId === shortcut.id) {
+        return;
+      }
+      event.preventDefault();
+      const rect = item.getBoundingClientRect();
+      const insertAfter = event.clientY > rect.top + rect.height / 2;
+      item.classList.toggle('is-drag-over-before', !insertAfter);
+      item.classList.toggle('is-drag-over-after', insertAfter);
+    });
+
+    item.addEventListener('dragleave', () => {
+      item.classList.remove('is-drag-over-before', 'is-drag-over-after');
+    });
+
+    item.addEventListener('drop', (event) => {
+      event.preventDefault();
+      const rect = item.getBoundingClientRect();
+      const insertAfter = event.clientY > rect.top + rect.height / 2;
+      clearDrawerDragIndicators(list);
+      if (!draggingShortcutId || draggingShortcutId === shortcut.id) {
+        return;
+      }
+      void reorderShortcutsByDrop(draggingShortcutId, shortcut.id, insertAfter);
+    });
+
+    item.addEventListener('dragend', () => {
+      draggingShortcutId = '';
+      item.classList.remove('is-dragging');
+      clearDrawerDragIndicators(list);
+    });
+
     actions.append(up, down, edit, remove);
-    item.append(meta, actions);
+    item.append(handle, meta, actions);
     list.appendChild(item);
   }
 }
 
 function applyData(data: AppData): void {
   currentData = data;
+  applyTheme(data.settings.theme);
+  renderNewTabButton(Boolean(data.settings.openShortcutsInNewTab));
   renderEngineSelect(data);
   renderMainShortcuts(data.shortcuts);
   renderEngineList(data.searchEngines);
@@ -626,6 +1057,14 @@ async function importConfig(file: File): Promise<void> {
   }
 }
 
+function isEditableElement(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) {
+    return false;
+  }
+  const tag = target.tagName;
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable;
+}
+
 function bindInteractions(): void {
   const openDrawer = document.querySelector<HTMLButtonElement>('#openManageDrawer');
   const closeDrawer = document.querySelector<HTMLButtonElement>('#closeManageDrawer');
@@ -633,6 +1072,38 @@ function bindInteractions(): void {
   openDrawer?.addEventListener('click', () => setDrawerOpen(true));
   closeDrawer?.addEventListener('click', () => setDrawerOpen(false));
   overlay?.addEventListener('click', () => setDrawerOpen(false));
+
+  const themeToggle = document.querySelector<HTMLButtonElement>('#themeToggle');
+  themeToggle?.addEventListener('click', async () => {
+    const current = currentData?.settings.theme ?? 'auto';
+    const next = nextThemeMode(current);
+    applyTheme(next);
+    const response = await sendMessage({
+      type: 'settings:update',
+      payload: { theme: next },
+    });
+    if (response.ok && response.data) {
+      applyData(response.data);
+    }
+  });
+
+  systemLightQuery.addEventListener('change', () => {
+    if ((currentData?.settings.theme ?? 'auto') === 'auto') {
+      applyTheme('auto');
+    }
+  });
+
+  const toggleNewTab = document.querySelector<HTMLButtonElement>('#toggleNewTab');
+  toggleNewTab?.addEventListener('click', async () => {
+    const next = !currentData?.settings.openShortcutsInNewTab;
+    const response = await sendMessage({
+      type: 'settings:update',
+      payload: { openShortcutsInNewTab: next },
+    });
+    if (response.ok && response.data) {
+      applyData(response.data);
+    }
+  });
 
   const exportButton = document.querySelector<HTMLButtonElement>('#exportConfig');
   const importButton = document.querySelector<HTMLButtonElement>('#importConfig');
@@ -651,6 +1122,39 @@ function bindInteractions(): void {
     }
   });
 
+  const contextMenu = document.querySelector<HTMLDivElement>('#shortcutContextMenu');
+  contextMenu?.addEventListener('click', async (event) => {
+    const button = (event.target as HTMLElement | null)?.closest<HTMLButtonElement>(
+      'button[data-action]',
+    );
+    const action = button?.dataset.action;
+    if (!action || !contextShortcutId || !currentData) {
+      return;
+    }
+
+    const shortcut = currentData.shortcuts.find((item) => item.id === contextShortcutId);
+    closeContextMenu();
+    if (!shortcut) {
+      return;
+    }
+
+    if (action === 'open-tab') {
+      window.open(shortcut.url, '_blank', 'noopener,noreferrer');
+    } else if (action === 'edit') {
+      setDrawerOpen(true);
+      setShortcutFormState(true, shortcut);
+      document.querySelector<HTMLInputElement>('#shortcutTitle')?.focus();
+    } else if (action === 'delete') {
+      const response = await sendMessage({
+        type: 'shortcut:remove',
+        payload: { id: shortcut.id },
+      });
+      if (response.ok && response.data) {
+        applyData(response.data);
+      }
+    }
+  });
+
   const engineToggle = document.querySelector<HTMLButtonElement>('#engineToggle');
   engineToggle?.addEventListener('click', (event) => {
     event.stopPropagation();
@@ -665,10 +1169,53 @@ function bindInteractions(): void {
     if (!wrap?.contains(target)) {
       setEngineMenuOpen(false);
     }
+    if (contextMenu && !contextMenu.contains(target)) {
+      closeContextMenu();
+    }
+  });
+
+  window.addEventListener('resize', closeContextMenu);
+  window.addEventListener('scroll', closeContextMenu, true);
+  window.addEventListener('blur', closeContextMenu);
+
+  const searchForm = document.querySelector<HTMLFormElement>('#searchForm');
+  const queryInput = document.querySelector<HTMLInputElement>('#queryInput');
+
+  queryInput?.addEventListener('keydown', (event) => {
+    if (
+      event.key === 'Tab' &&
+      !queryInput.value &&
+      !event.altKey &&
+      !event.ctrlKey &&
+      !event.metaKey
+    ) {
+      event.preventDefault();
+      cycleActiveEngine(event.shiftKey ? -1 : 1);
+    }
+  });
+
+  queryInput?.addEventListener('input', () => {
+    if (!currentData) {
+      return;
+    }
+    const match = /^(\S+)\s(.*)$/.exec(queryInput.value);
+    if (!match) {
+      return;
+    }
+    const matchedEngine = findEngineByKeyword(currentData, match[1] ?? '');
+    if (matchedEngine) {
+      selectedEngineId = matchedEngine.id;
+      renderEngineSelect(currentData);
+      queryInput.value = match[2] ?? '';
+    }
   });
 
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') {
+      if (contextShortcutId) {
+        closeContextMenu();
+        return;
+      }
       if (engineFormOpen || shortcutFormOpen) {
         setEngineFormState(false);
         setShortcutFormState(false);
@@ -676,24 +1223,57 @@ function bindInteractions(): void {
       }
       setEngineMenuOpen(false);
       setDrawerOpen(false);
+      return;
+    }
+
+    if (
+      event.key === '/' &&
+      !event.altKey &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !isDrawerOpen() &&
+      !isEditableElement(event.target)
+    ) {
+      event.preventDefault();
+      queryInput?.focus();
+      return;
+    }
+
+    if (event.altKey && !event.ctrlKey && !event.metaKey && !isDrawerOpen() && currentData) {
+      const digitMatch = /^Digit([1-9])$/.exec(event.code);
+      if (digitMatch) {
+        const index = Number(digitMatch[1]) - 1;
+        const shortcut = sortShortcuts(currentData.shortcuts)[index];
+        if (shortcut) {
+          event.preventDefault();
+          openShortcutUrl(shortcut.url, event.shiftKey);
+        }
+      }
     }
   });
 
-  const searchForm = document.querySelector<HTMLFormElement>('#searchForm');
-  const queryInput = document.querySelector<HTMLInputElement>('#queryInput');
   searchForm?.addEventListener('submit', (event) => {
     event.preventDefault();
     if (!currentData || !queryInput) {
       return;
     }
 
-    const keyword = queryInput.value.trim();
+    let keyword = queryInput.value.trim();
     if (!keyword) {
       return;
     }
 
-    const active = getActiveEngine(currentData);
-    if (!active) {
+    let active = getActiveEngine(currentData);
+    const prefixMatch = /^(\S+)\s+(.+)$/.exec(keyword);
+    if (prefixMatch) {
+      const matched = findEngineByKeyword(currentData, prefixMatch[1] ?? '');
+      if (matched) {
+        active = matched;
+        keyword = (prefixMatch[2] ?? '').trim();
+      }
+    }
+
+    if (!active || !keyword) {
       return;
     }
 
@@ -731,6 +1311,9 @@ function bindInteractions(): void {
   engineForm?.addEventListener('submit', async (event) => {
     event.preventDefault();
     const name = (document.querySelector<HTMLInputElement>('#engineName')?.value ?? '').trim();
+    const keyword = (
+      document.querySelector<HTMLInputElement>('#engineKeyword')?.value ?? ''
+    ).trim();
     const rawSearchUrl = (engineUrlInput?.value ?? '').trim();
     const searchUrl = normalizeHttpUrl(rawSearchUrl);
     if (!name) {
@@ -749,9 +1332,9 @@ function bindInteractions(): void {
     const response = editingEngineId
       ? await sendMessage({
           type: 'search:update',
-          payload: { id: editingEngineId, name, searchUrl },
+          payload: { id: editingEngineId, name, searchUrl, keyword },
         })
-      : await sendMessage({ type: 'search:add', payload: { name, searchUrl } });
+      : await sendMessage({ type: 'search:add', payload: { name, searchUrl, keyword } });
     if (response.ok && response.data) {
       setEngineFormState(false);
       applyData(response.data);
@@ -786,6 +1369,7 @@ function bindInteractions(): void {
 
   shortcutForm?.addEventListener('submit', async (event) => {
     event.preventDefault();
+    const icon = (document.querySelector<HTMLInputElement>('#shortcutIcon')?.value ?? '').trim();
     const titleInput = document.querySelector<HTMLInputElement>('#shortcutTitle');
     const urlInput = document.querySelector<HTMLInputElement>('#shortcutUrl');
     const title = (titleInput?.value ?? '').trim();
@@ -807,9 +1391,12 @@ function bindInteractions(): void {
     const response = editingShortcutId
       ? await sendMessage({
           type: 'shortcut:update',
-          payload: { id: editingShortcutId, title, url },
+          payload: { id: editingShortcutId, title, url, icon, tone: selectedShortcutTone },
         })
-      : await sendMessage({ type: 'shortcut:add', payload: { title, url } });
+      : await sendMessage({
+          type: 'shortcut:add',
+          payload: { title, url, icon, tone: selectedShortcutTone },
+        });
     if (response.ok && response.data) {
       setShortcutFormState(false);
       applyData(response.data);
@@ -822,13 +1409,20 @@ function bindInteractions(): void {
 }
 
 async function main(): Promise<void> {
+  applyCachedTheme();
+  renderThemeButton('auto');
+  renderTonePicker();
   bindInteractions();
+
   const response = await sendMessage({ type: 'data:get' });
   if (!response.ok || !response.data) {
     return;
   }
 
   applyData(response.data);
+  if (!isDrawerOpen()) {
+    document.querySelector<HTMLInputElement>('#queryInput')?.focus();
+  }
 }
 
 main().catch((error) => {

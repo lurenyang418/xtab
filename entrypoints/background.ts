@@ -6,8 +6,10 @@ import {
   moveShortcut,
   removeSearchEngine,
   removeShortcut,
+  reorderShortcuts,
   setDefaultSearchEngine,
   updateSearchEngine,
+  updateSettings,
   updateShortcut,
 } from '../lib/storage';
 import type { AppData } from '../lib/types';
@@ -29,6 +31,9 @@ async function onMessage(request: RequestMessage): Promise<ResponseMessage> {
       }
       case 'data:import': {
         return ok(await importData(request.payload));
+      }
+      case 'settings:update': {
+        return ok(await updateSettings(request.payload));
       }
       case 'search:add': {
         return ok(await addSearchEngine(request.payload));
@@ -53,6 +58,9 @@ async function onMessage(request: RequestMessage): Promise<ResponseMessage> {
       }
       case 'shortcut:move': {
         return ok(await moveShortcut(request.payload.id, request.payload.direction));
+      }
+      case 'shortcut:reorder': {
+        return ok(await reorderShortcuts(request.payload.orderedIds));
       }
       default:
         return fail('Unsupported action');

@@ -88,6 +88,13 @@
         </div>
         <div class="drawer-head-actions">
           <button
+            id="themeToggle"
+            class="icon-btn"
+            type="button"
+            title="主题：跟随系统"
+            aria-label="切换主题"
+          ></button>
+          <button
             id="exportConfig"
             class="icon-btn"
             type="button"
@@ -162,7 +169,17 @@
           </button>
         </div>
         <form id="engineForm" class="drawer-form" hidden>
-          <input id="engineName" placeholder="名称，如 Google" required />
+          <div class="drawer-form-row">
+            <input id="engineName" placeholder="名称，如 Google" required />
+            <input
+              id="engineKeyword"
+              class="input-keyword"
+              placeholder="简写 g"
+              title="搜索简写（可选），输入简写加空格快速切换"
+              maxlength="12"
+              autocomplete="off"
+            />
+          </div>
           <input id="engineUrl" placeholder="搜索 URL，包含 {query}" required />
           <div class="drawer-form-actions">
             <button
@@ -209,51 +226,111 @@
             </svg>
             <span id="shortcutCount" class="section-count">0</span>
           </div>
-          <button
-            id="toggleShortcutForm"
-            class="icon-btn icon-btn-sm icon-btn-primary icon-btn-add"
-            type="button"
-            title="添加快捷方式"
-            aria-label="添加快捷方式"
-            aria-expanded="false"
-            aria-controls="shortcutForm"
-          >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <line x1="12" y1="5" x2="12" y2="19" />
-              <line x1="5" y1="12" x2="19" y2="12" />
-            </svg>
-          </button>
-        </div>
-        <form id="shortcutForm" class="drawer-form" hidden>
-          <input id="shortcutTitle" placeholder="标题，如 Outlook" required />
-          <input id="shortcutUrl" placeholder="网址，如 github.com" required />
-          <div class="drawer-form-actions">
+          <div class="drawer-section-actions">
             <button
-              id="cancelShortcutEdit"
+              id="toggleNewTab"
               class="icon-btn icon-btn-sm"
               type="button"
-              title="取消"
-              aria-label="取消"
+              title="新标签页打开快捷方式：关"
+              aria-label="切换快捷方式在新标签页打开"
+              aria-pressed="false"
             >
               <svg viewBox="0 0 24 24" aria-hidden="true">
-                <line x1="18" y1="6" x2="6" y2="18" />
-                <line x1="6" y1="6" x2="18" y2="18" />
+                <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+                <polyline points="15 3 21 3 21 9" />
+                <line x1="10" y1="14" x2="21" y2="3" />
               </svg>
             </button>
             <button
-              class="icon-btn icon-btn-sm icon-btn-primary"
-              type="submit"
-              title="添加"
-              aria-label="添加"
+              id="toggleShortcutForm"
+              class="icon-btn icon-btn-sm icon-btn-primary icon-btn-add"
+              type="button"
+              title="添加快捷方式"
+              aria-label="添加快捷方式"
+              aria-expanded="false"
+              aria-controls="shortcutForm"
             >
               <svg viewBox="0 0 24 24" aria-hidden="true">
-                <polyline points="20 6 9 17 4 12" />
+                <line x1="12" y1="5" x2="12" y2="19" />
+                <line x1="5" y1="12" x2="19" y2="12" />
               </svg>
             </button>
+          </div>
+        </div>
+        <form id="shortcutForm" class="drawer-form" hidden>
+          <div class="drawer-form-row">
+            <input
+              id="shortcutIcon"
+              class="input-icon"
+              placeholder="✨"
+              title="自定义图标或 Emoji（可选）"
+              maxlength="4"
+              autocomplete="off"
+            />
+            <input id="shortcutTitle" placeholder="标题，如 Outlook" required />
+          </div>
+          <input id="shortcutUrl" placeholder="网址，如 github.com" required />
+          <div class="drawer-form-footer">
+            <div
+              id="shortcutTonePicker"
+              class="tone-picker"
+              role="radiogroup"
+              aria-label="快捷方式配色"
+            ></div>
+            <div class="drawer-form-actions">
+              <button
+                id="cancelShortcutEdit"
+                class="icon-btn icon-btn-sm"
+                type="button"
+                title="取消"
+                aria-label="取消"
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <line x1="18" y1="6" x2="6" y2="18" />
+                  <line x1="6" y1="6" x2="18" y2="18" />
+                </svg>
+              </button>
+              <button
+                class="icon-btn icon-btn-sm icon-btn-primary"
+                type="submit"
+                title="添加"
+                aria-label="添加"
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <polyline points="20 6 9 17 4 12" />
+                </svg>
+              </button>
+            </div>
           </div>
         </form>
         <ul id="shortcutList" class="drawer-list"></ul>
       </section>
     </aside>
+
+    <div id="shortcutContextMenu" class="context-menu" role="menu" hidden>
+      <button class="context-item" type="button" data-action="open-tab" role="menuitem">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+          <polyline points="15 3 21 3 21 9" />
+          <line x1="10" y1="14" x2="21" y2="3" />
+        </svg>
+        <span>新标签页打开</span>
+      </button>
+      <button class="context-item" type="button" data-action="edit" role="menuitem">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12 20h9" />
+          <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
+        </svg>
+        <span>编辑</span>
+      </button>
+      <button class="context-item danger" type="button" data-action="delete" role="menuitem">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M3 6h18" />
+          <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />
+          <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+        </svg>
+        <span>删除</span>
+      </button>
+    </div>
   </body>
 </html>
